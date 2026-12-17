@@ -10,8 +10,8 @@ android {
         applicationId 'io.github.internetbugs.wetype_autofill'
         minSdk 30
         targetSdk 35
-        versionCode 5
-        versionName '0.2.2'
+        versionCode 6
+        versionName '0.2.3'
     }
 
     def signingFile = new File(gradle.gradleUserHomeDir, 'WeType-Autofill/signing.properties')

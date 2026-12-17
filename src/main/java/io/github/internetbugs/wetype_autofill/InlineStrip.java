@@ -57,7 +57,8 @@ final class InlineStrip {
         Size size = new Size(WRAP_CONTENT, WRAP_CONTENT);
         for (InlineSuggestion suggestion : active) {
             // Binder replies can arrive in any order. Reserve each position before inflating.
-            FrameLayout slot = new SuggestionSlot(context, suggestion);
+            Bundle style = suggestion.getInfo().getInlinePresentationSpec().getStyle();
+            FrameLayout slot = new SuggestionSlot(context, style);
             slot.setVisibility(View.GONE);
             row.addView(slot, WRAP_CONTENT, MATCH_PARENT);
             try {
@@ -78,18 +79,37 @@ final class InlineStrip {
         }
     }
 
-    private static final class SuggestionSlot extends FrameLayout {
+    static final class SuggestionSlot extends FrameLayout {
         private final GradientDrawable pill = new GradientDrawable();
+        private final boolean darkStyle;
+        private int fill;
 
-        SuggestionSlot(Context context, InlineSuggestion suggestion) {
+        SuggestionSlot(Context context, Bundle style) {
             super(context);
-            Bundle style = suggestion.getInfo().getInlinePresentationSpec().getStyle();
             Configuration config = getResources().getConfiguration();
-            boolean darkStyle = style.getBoolean(InlineRequest.DARK_STYLE, InlineRequest.isDark(config));
-            // Match WeType's borderless top-bar pill and circular button surfaces (#FFFFFF / #3D3D3D).
-            pill.setShape(GradientDrawable.RECTANGLE);
-            pill.setColor(darkStyle ? 0xff3d3d3d : 0xffffffff);
+            darkStyle = style.getBoolean(InlineRequest.DARK_STYLE, InlineRequest.isDark(config));
+            matchToolbar(null);
             setBackground(pill);
+        }
+
+        void matchToolbar(GradientDrawable button) {
+            // The system owns the text. Keep it legible if it replays an old theme's suggestion.
+            int color = darkStyle ? 0xff3d3d3d : Color.WHITE;
+            int alpha = 255;
+            if (button != null) {
+                int base = button.getColor().getDefaultColor();
+                if (CandidateBar.isDarkButton(base) == darkStyle) {
+                    color = base;
+                    alpha = button.getAlpha();
+                }
+            }
+            if (fill != color) {
+                fill = color;
+                pill.setColor(color);
+            }
+            if (pill.getAlpha() != alpha) {
+                pill.setAlpha(alpha);
+            }
         }
 
         @Override

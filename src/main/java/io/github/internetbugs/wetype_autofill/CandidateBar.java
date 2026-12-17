@@ -1,7 +1,11 @@
 package io.github.internetbugs.wetype_autofill;
 
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.util.DisplayMetrics;
 import android.util.Size;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,9 +29,11 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     private final Rect previousClip = new Rect();
     private final List<View> hiddenTools = new ArrayList<>();
     private final int buttonId;
+    private final int fixedButtonId;
     private RelativeLayout candidates;
     private View menu;
     private View logo;
+    private View toolbarButton;
     private ViewGroup actions;
     private boolean listening;
 
@@ -35,20 +41,27 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         super(area.getContext());
         this.area = area;
         edgeGap = Math.round(10 * getResources().getDisplayMetrics().density);
+        // WeType 4.0.2's toolbar item background and optional fixed collapse button.
         buttonId = getResources().getIdentifier("l8", "id", WeTypeModule.PACKAGE);
+        fixedButtonId = getResources().getIdentifier("l2", "id", WeTypeModule.PACKAGE);
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
         setVisibility(INVISIBLE);
     }
 
-    static Size suggestionSize(InputMethodService service) {
-        float density = service.getResources().getDisplayMetrics().density;
+    static RelativeLayout currentCandidates(InputMethodService service) {
+        if (service.getWindow() == null || service.getWindow().getWindow() == null) {
+            return null;
+        }
+        View area = service.getWindow().getWindow().findViewById(android.R.id.inputArea);
+        return area instanceof ViewGroup group ? findCandidates(group) : null;
+    }
+
+    static Size suggestionSize(DisplayMetrics display, RelativeLayout candidates) {
+        float density = display.density;
         int height = Math.round(34.3f * density);
-        int width = service.getResources().getDisplayMetrics().widthPixels;
+        int width = display.widthPixels;
         int inset = Math.round(60 * density);
-        View area = service.getWindow() == null || service.getWindow().getWindow() == null
-                ? null : service.getWindow().getWindow().findViewById(android.R.id.inputArea);
-        RelativeLayout candidates = area instanceof ViewGroup group ? findCandidates(group) : null;
         if (candidates != null && candidates.getWidth() > 0) {
             width = candidates.getWidth();
             View logo = findPart(candidates, "v9");
@@ -61,6 +74,27 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         }
         int maxWidth = Math.min(Math.round(360 * density), width - 2 * inset);
         return new Size(Math.max(height, maxWidth), height);
+    }
+
+    static boolean isDark(RelativeLayout candidates, boolean fallback) {
+        View button = candidates == null ? null : findPart(candidates, "l8");
+        GradientDrawable background = buttonBackground(button);
+        return background == null ? fallback : isDarkButton(background.getColor().getDefaultColor());
+    }
+
+    // WeType uses opaque white in light mode and translucent white (#21ffffff) in dark mode.
+    // A theme module can independently change Drawable.alpha in either mode.
+    static boolean isDarkButton(int color) {
+        return Color.alpha(color) < 128 || Color.luminance(color) < 0.35f;
+    }
+
+    private static GradientDrawable buttonBackground(View button) {
+        Drawable background = button == null ? null : button.getBackground();
+        if (background != null && background.getCurrent() instanceof GradientDrawable shape
+                && shape.getColor() != null) {
+            return shape;
+        }
+        return null;
     }
 
     void attach() {
@@ -83,6 +117,12 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     }
 
     @Override
+    protected void onDetachedFromWindow() {
+        restoreTools();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
     public void onGlobalLayout() {
         if (!listening) {
             return;
@@ -95,6 +135,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             }
             // WeType 4.0.2 keeps the menu and the right-hand actions in separate containers.
             actions = null;
+            toolbarButton = null;
             menu = null;
             logo = null;
         }
@@ -116,6 +157,9 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             setVisibility(INVISIBLE);
             return;
         }
+        if (getParent() instanceof ViewGroup previous && previous != candidates) {
+            previous.removeView(this);
+        }
 
         // Lock vertical position and height to WeType's circular logo button (id/v9).
         if (logo != null && logo.isShown() && logo.getWidth() > 0 && logo.getHeight() > 0) {
@@ -133,15 +177,15 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         }
 
         bounds.right = toolbarBoundary();
+        if (toolbarButton == null || !toolbarButton.isAttachedToWindow()) {
+            toolbarButton = buttonId == 0 ? null : candidates.findViewById(buttonId);
+        }
         if (bounds.width() < bounds.height() || bounds.height() <= 0) {
             restoreTools();
             setVisibility(INVISIBLE);
             return;
         }
 
-        if (getParent() instanceof ViewGroup previous && previous != candidates) {
-            previous.removeView(this);
-        }
         RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) getLayoutParams();
         if (getParent() == null || params.width != bounds.width() || params.height != bounds.height()
                 || params.leftMargin != bounds.left || params.topMargin != bounds.top) {
@@ -159,7 +203,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
 
     private int toolbarBoundary() {
         // WeType either pins the collapse button separately (l2) or puts it last in lg.
-        View fixed = findPart(candidates, "l2");
+        View fixed = fixedButtonId == 0 ? null : candidates.findViewById(fixedButtonId);
         boolean pinned = fixed != null && fixed.isShown() && fixed.getWidth() > 0;
         int end = pinned ? buttonLeft(fixed) - edgeGap : candidates.getWidth() - bounds.left;
         if (actions == null || !actions.isShown()) {
@@ -269,6 +313,10 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
 
     @Override
     public boolean onPreDraw() {
+        // A visibility-only change can skip layout when WeType starts or ends composition.
+        if (listening && menu != null && menu.isShown() != (getVisibility() == VISIBLE)) {
+            onGlobalLayout();
+        }
         if (listening && isShown()) {
             // Advance the fling before Android submits the surface crops for this frame.
             computeScroll();
@@ -283,8 +331,9 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         if (row == null) {
             return;
         }
+        GradientDrawable background = buttonBackground(toolbarButton);
         for (int i = 0; i < row.getChildCount(); i++) {
-            ViewGroup slot = (ViewGroup) row.getChildAt(i);
+            InlineStrip.SuggestionSlot slot = (InlineStrip.SuggestionSlot) row.getChildAt(i);
             View content = slot.getChildAt(0);
             if (content == null) {
                 continue;
@@ -300,6 +349,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             if (!content.getClipBounds(previousClip) || !previousClip.equals(clip)) {
                 content.setClipBounds(clip);
             }
+            slot.matchToolbar(background);
             slot.setVisibility(VISIBLE);
         }
     }
