@@ -5,13 +5,14 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.Size;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InlineSuggestion;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -44,14 +45,12 @@ final class InlineStrip {
         CandidateBar bar = new CandidateBar(area);
         scroll = bar;
         LinearLayout row = new LinearLayout(context);
-        row.setGravity(Gravity.CENTER);
+        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         float density = area.getResources().getDisplayMetrics().density;
-        int gap = Math.round(6 * density);
-        GradientDrawable divider = new GradientDrawable();
-        divider.setColor(0x50868a92);
-        divider.setSize(Math.round(density), 0);
-        row.setDividerDrawable(new InsetDrawable(divider, gap, 0, gap, 0));
-        row.setDividerPadding(Math.round(21 * density));
+        GradientDrawable spacer = new GradientDrawable();
+        spacer.setColor(Color.TRANSPARENT);
+        spacer.setSize(Math.round(8 * density), 0);
+        row.setDividerDrawable(spacer);
         row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         bar.addView(row, WRAP_CONTENT, MATCH_PARENT);
 
@@ -60,13 +59,16 @@ final class InlineStrip {
             // Binder replies can arrive in any order. Reserve each position before inflating.
             FrameLayout slot = new SuggestionSlot(context, suggestion);
             slot.setVisibility(View.GONE);
-            row.addView(slot, WRAP_CONTENT, WRAP_CONTENT);
+            row.addView(slot, WRAP_CONTENT, MATCH_PARENT);
             try {
                 suggestion.inflate(context, size, context.getMainExecutor(), content -> {
                     if (scroll != bar || content == null || !isAttachedTo(area)) {
                         return;
                     }
-                    slot.addView(content);
+                    ViewGroup.LayoutParams existing = content.getLayoutParams();
+                    int width = existing != null ? existing.width : WRAP_CONTENT;
+                    int height = existing != null ? existing.height : WRAP_CONTENT;
+                    slot.addView(content, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
                     slot.setVisibility(View.VISIBLE);
                     bar.attach();
                 });
@@ -77,32 +79,28 @@ final class InlineStrip {
     }
 
     private static final class SuggestionSlot extends FrameLayout {
-        private final boolean darkStyle;
+        private final GradientDrawable pill = new GradientDrawable();
 
         SuggestionSlot(Context context, InlineSuggestion suggestion) {
             super(context);
             Bundle style = suggestion.getInfo().getInlinePresentationSpec().getStyle();
             Configuration config = getResources().getConfiguration();
-            darkStyle = style.getBoolean(InlineRequest.DARK_STYLE, InlineRequest.isDark(config));
-            updateContrast(config);
+            boolean darkStyle = style.getBoolean(InlineRequest.DARK_STYLE, InlineRequest.isDark(config));
+            // Match WeType's borderless top-bar pill and circular button surfaces (#FFFFFF / #3D3D3D).
+            pill.setShape(GradientDrawable.RECTANGLE);
+            pill.setColor(darkStyle ? 0xff3d3d3d : 0xffffffff);
+            setBackground(pill);
         }
 
         @Override
-        protected void onConfigurationChanged(Configuration config) {
-            super.onConfigurationChanged(config);
-            updateContrast(config);
-        }
-
-        private void updateContrast(Configuration config) {
-            if (darkStyle == InlineRequest.isDark(config)) {
-                setBackground(null);
-                return;
+        protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight);
+            if (height > 0 && height != oldHeight) {
+                pill.setCornerRadius(height / 2f);
+                if (getMinimumWidth() != height) {
+                    setMinimumWidth(height);
+                }
             }
-            // The text is on a system-owned surface. Back it with its original theme until refreshed.
-            GradientDrawable background = new GradientDrawable();
-            background.setCornerRadius(8 * getResources().getDisplayMetrics().density);
-            background.setColor(darkStyle ? 0xff414245 : 0xffe4e5e9);
-            setBackground(background);
         }
     }
 

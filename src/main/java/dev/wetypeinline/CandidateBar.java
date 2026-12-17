@@ -1,6 +1,7 @@
 package dev.wetypeinline;
 
 import android.graphics.Rect;
+import android.inputmethodservice.InputMethodService;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -13,23 +14,48 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             WeTypeModule.PACKAGE + ".plugin.hld.candidate.ImeCandidateView";
 
     private final ViewGroup area;
-    private final int minVisibleWidth;
+    private final int edgeGap;
     private final Rect bounds = new Rect();
+    private final Rect temp = new Rect();
     private final Rect clip = new Rect();
     private final Rect previousClip = new Rect();
     private RelativeLayout candidates;
     private View menu;
+    private View logo;
     private ViewGroup actions;
     private boolean listening;
 
     CandidateBar(ViewGroup area) {
         super(area.getContext());
         this.area = area;
-        minVisibleWidth = Math.round(24 * getResources().getDisplayMetrics().density);
+        edgeGap = Math.round(10 * getResources().getDisplayMetrics().density);
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
-        setFillViewport(true);
         setVisibility(INVISIBLE);
+    }
+
+    static int pillHeight(InputMethodService service) {
+        float density = service.getResources().getDisplayMetrics().density;
+        int fallback = Math.round(34.3f * density);
+        if (service.getWindow() == null || service.getWindow().getWindow() == null) {
+            return fallback;
+        }
+        View area = service.getWindow().getWindow().findViewById(android.R.id.inputArea);
+        if (!(area instanceof ViewGroup group)) {
+            return fallback;
+        }
+        RelativeLayout candidates = findCandidates(group);
+        if (candidates == null) {
+            return fallback;
+        }
+        int id = candidates.getResources().getIdentifier("v9", "id", WeTypeModule.PACKAGE);
+        View logo = id == 0 ? null : candidates.findViewById(id);
+        if (logo == null || logo.getHeight() <= 0) {
+            return fallback;
+        }
+        int min = Math.round(30 * density);
+        int max = Math.round(42 * density);
+        return Math.max(min, Math.min(max, logo.getHeight()));
     }
 
     void attach() {
@@ -63,24 +89,44 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             // WeType 4.0.2 keeps the menu and the right-hand actions in separate containers.
             actions = null;
             menu = null;
+            logo = null;
         }
         if (menu == null || !menu.isAttachedToWindow()) {
             menu = findPart("v8");
+        }
+        if (logo == null || !logo.isAttachedToWindow()) {
+            logo = findPart("v9");
         }
         if (actions == null || actions.getParent() != candidates) {
             View tools = findPart("lg");
             actions = tools instanceof ViewGroup group ? group : null;
         }
 
-        // WeType hides the menu while composing. Let it own the whole row in that state.
+        // WeType hides the menu while composing or showing its clipboard strip.
         if (menu == null || !menu.isShown() || menu.getWidth() == 0) {
             setVisibility(INVISIBLE);
             return;
         }
-        bounds.set(0, 0, menu.getWidth(), menu.getHeight());
-        candidates.offsetDescendantRectToMyCoords(menu, bounds);
-        bounds.left = bounds.right;
-        bounds.right = actionStart();
+
+        // Lock vertical position and height to WeType's circular logo button (id/v9).
+        if (logo != null && logo.isShown() && logo.getWidth() > 0 && logo.getHeight() > 0) {
+            bounds.set(0, 0, logo.getWidth(), logo.getHeight());
+            candidates.offsetDescendantRectToMyCoords(logo, bounds);
+            int leftInset = bounds.left;
+            int circleHeight = bounds.height();
+            bounds.left = bounds.right + edgeGap;
+            bounds.right = actionCircleLeft(circleHeight, leftInset) - edgeGap;
+        } else {
+            bounds.set(0, 0, menu.getWidth(), menu.getHeight());
+            candidates.offsetDescendantRectToMyCoords(menu, bounds);
+            int pill = Math.round(34.3f * getResources().getDisplayMetrics().density);
+            int top = bounds.top + Math.max(0, (bounds.height() - pill) / 2);
+            bounds.left = bounds.right;
+            bounds.right = actionStart();
+            bounds.top = top;
+            bounds.bottom = top + pill;
+        }
+
         if (bounds.width() < bounds.height() || bounds.height() <= 0) {
             setVisibility(INVISIBLE);
             return;
@@ -102,6 +148,52 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             }
         }
         setVisibility(VISIBLE);
+    }
+
+    private int actionCircleLeft(int circleHeight, int leftInset) {
+        if (actions == null || !actions.isShown() || actions.getChildCount() == 0) {
+            return candidates.getWidth() - leftInset - circleHeight;
+        }
+        View leftmost = null;
+        int leftmostX = candidates.getWidth();
+        for (int i = 0; i < actions.getChildCount(); i++) {
+            View action = actions.getChildAt(i);
+            if (action.getVisibility() == VISIBLE && action.getWidth() > 0) {
+                int x = actions.getLeft() + action.getLeft();
+                if (x < leftmostX) {
+                    leftmostX = x;
+                    leftmost = action;
+                }
+            }
+        }
+        if (leftmost == null) {
+            return candidates.getWidth() - leftInset - circleHeight;
+        }
+        View circle = findSquareButton(leftmost, circleHeight);
+        if (circle != null) {
+            temp.set(0, 0, circle.getWidth(), circle.getHeight());
+            candidates.offsetDescendantRectToMyCoords(circle, temp);
+            return temp.left;
+        }
+        return leftmostX + Math.max(0, leftInset / 2);
+    }
+
+    private static View findSquareButton(View view, int size) {
+        if (view.getVisibility() != VISIBLE) {
+            return null;
+        }
+        if (Math.abs(view.getHeight() - size) <= 2 && Math.abs(view.getWidth() - size) <= 2) {
+            return view;
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View match = findSquareButton(group.getChildAt(i), size);
+                if (match != null) {
+                    return match;
+                }
+            }
+        }
+        return null;
     }
 
     private int actionStart() {
@@ -148,14 +240,12 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         return true;
     }
 
-    // InlineContentView draws on a separate surface. Clip it at both native buttons.
+    // InlineContentView draws on a separate surface. Clip it to match the pill strip viewport.
     private void clipSuggestions() {
         ViewGroup row = (ViewGroup) getChildAt(0);
         if (row == null) {
             return;
         }
-        int left = row.getWidth();
-        int right = 0;
         for (int i = 0; i < row.getChildCount(); i++) {
             ViewGroup slot = (ViewGroup) row.getChildAt(i);
             View content = slot.getChildAt(0);
@@ -163,10 +253,10 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
                 continue;
             }
             int x = row.getLeft() + slot.getLeft() + content.getLeft() - getScrollX();
+            int y = row.getTop() + slot.getTop() + content.getTop();
             clip.set(0, 0, content.getWidth(), content.getHeight());
             // An empty crop can expose the whole surface on Android 15.
-            if (!clip.intersect(-x, 0, getWidth() - x, getHeight())
-                    || clip.width() < Math.min(minVisibleWidth, content.getWidth())) {
+            if (!clip.intersect(-x, -y, getWidth() - x, getHeight() - y) || clip.isEmpty()) {
                 slot.setVisibility(INVISIBLE);
                 continue;
             }
@@ -174,13 +264,6 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
                 content.setClipBounds(clip);
             }
             slot.setVisibility(VISIBLE);
-            left = Math.min(left, slot.getLeft());
-            right = Math.max(right, slot.getRight());
-        }
-        // LinearLayout still draws dividers next to invisible slots.
-        clip.set(left, 0, right, row.getHeight());
-        if (!row.getClipBounds(previousClip) || !previousClip.equals(clip)) {
-            row.setClipBounds(clip);
         }
     }
 }

@@ -1,15 +1,19 @@
 package dev.wetypeinline;
 
-import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.util.Size;
+import android.util.TypedValue;
 import android.view.inputmethod.InlineSuggestionsRequest;
+import android.widget.ImageView;
 import android.widget.inline.InlinePresentationSpec;
 
 import androidx.autofill.inline.UiVersions;
+import androidx.autofill.inline.common.ImageViewStyle;
 import androidx.autofill.inline.common.TextViewStyle;
 import androidx.autofill.inline.common.ViewStyle;
 import androidx.autofill.inline.v1.InlineSuggestionUi;
@@ -25,37 +29,73 @@ final class InlineRequest {
         return (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    static InlineSuggestionsRequest create(Context context, Bundle uiExtras) {
+    static InlineSuggestionsRequest create(InputMethodService service, Bundle uiExtras) {
         if (uiExtras == null || !UiVersions.getVersions(uiExtras).contains(UiVersions.INLINE_UI_VERSION_1)) {
             return null;
         }
 
-        DisplayMetrics display = context.getResources().getDisplayMetrics();
-        boolean dark = isDark(context.getResources().getConfiguration());
-        int padding = Math.round(2 * display.density);
+        DisplayMetrics display = service.getResources().getDisplayMetrics();
+        boolean dark = isDark(service.getResources().getConfiguration());
+        int chipPaddingH = Math.round(10 * display.density);
+        int titleMarginH = Math.round(4 * display.density);
+        int iconSize = Math.round(18 * display.density);
+        int iconGap = Math.round(2 * display.density);
+        int singleIconSize = Math.round(20 * display.density);
+
+        // Transparent remote surface so SuggestionSlot draws WeType's borderless capsule pill.
         ViewStyle chip = new ViewStyle.Builder()
                 .setBackgroundColor(Color.TRANSPARENT)
-                .setPadding(padding, 0, padding, 0)
+                .setPadding(chipPaddingH, 0, chipPaddingH, 0)
                 .build();
+        ViewStyle singleIconChip = new ViewStyle.Builder()
+                .setBackgroundColor(Color.TRANSPARENT)
+                .setPadding(0, 0, 0, 0)
+                .build();
+        ImageViewStyle startIcon = new ImageViewStyle.Builder()
+                .setScaleType(ImageView.ScaleType.FIT_CENTER)
+                .setMaxWidth(iconSize)
+                .setMaxHeight(iconSize)
+                .setLayoutMargin(0, 0, iconGap, 0)
+                .build();
+        ImageViewStyle endIcon = new ImageViewStyle.Builder()
+                .setScaleType(ImageView.ScaleType.FIT_CENTER)
+                .setMaxWidth(iconSize)
+                .setMaxHeight(iconSize)
+                .setLayoutMargin(iconGap, 0, 0, 0)
+                .build();
+        ImageViewStyle singleIcon = new ImageViewStyle.Builder()
+                .setScaleType(ImageView.ScaleType.FIT_CENTER)
+                .setMaxWidth(singleIconSize)
+                .setMaxHeight(singleIconSize)
+                .build();
+
         Bundle style = UiVersions.newStylesBuilder()
                 .addStyle(InlineSuggestionUi.newStyleBuilder()
                         .setChipStyle(chip)
-                        .setSingleIconChipStyle(chip)
+                        .setSingleIconChipStyle(singleIconChip)
+                        .setStartIconStyle(startIcon)
+                        .setEndIconStyle(endIcon)
+                        .setSingleIconChipIconStyle(singleIcon)
                         .setTitleStyle(new TextViewStyle.Builder()
-                                .setTextSize(13.5f)
-                                .setTextColor(dark ? 0xfff5f5f5 : 0xff1b1d21)
+                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                                .setTextColor(dark ? 0xe6ffffff : 0xe6000000)
+                                .setTypeface("sans-serif", Typeface.NORMAL)
+                                .setLayoutMargin(titleMarginH, 0, titleMarginH, 0)
                                 .build())
                         .setSubtitleStyle(new TextViewStyle.Builder()
-                                .setTextSize(12)
-                                .setTextColor(dark ? 0xffb8bbc0 : 0xff585c63)
+                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                                .setTextColor(dark ? 0x80ffffff : 0x80000000)
+                                .setTypeface("sans-serif", Typeface.NORMAL)
+                                .setLayoutMargin(0, 0, titleMarginH, 0)
                                 .build())
                         .build())
                 .build();
         // Android can resend the original presentation after the keyboard changes theme.
         style.putBoolean(DARK_STYLE, dark);
-        int height = Math.round(40 * display.density);
-        int maxWidth = Math.min(Math.round(280 * display.density),
-                display.widthPixels - Math.round(136 * display.density));
+
+        int height = CandidateBar.pillHeight(service);
+        int maxWidth = Math.min(Math.round(240 * display.density),
+                display.widthPixels - Math.round(140 * display.density));
         InlinePresentationSpec spec = new InlinePresentationSpec.Builder(
                 new Size(height, height), new Size(Math.max(height, maxWidth), height))
                 .setStyle(style)
