@@ -23,6 +23,7 @@ import java.util.Collections;
 
 final class InlineRequest {
     static final String DARK_STYLE = "io.github.internetbugs.wetype_autofill.dark";
+    static final String COMPACT_WIDTH = "io.github.internetbugs.wetype_autofill.width";
 
     private InlineRequest() {}
 
@@ -95,8 +96,15 @@ final class InlineRequest {
         // Android can resend the original presentation after the keyboard changes theme.
         style.putBoolean(DARK_STYLE, dark);
 
-        Size maxSize = CandidateBar.suggestionSize(display, candidates);
-        int height = maxSize.getHeight();
+        Size button = CandidateBar.suggestionSize(display, candidates);
+        int height = button.getHeight();
+        style.putInt(COMPACT_WIDTH, button.getWidth());
+        // Android renders each suggestion only once. Allow a full row in the picker
+        // and request the compact height separately when there is just one result.
+        int width = candidates != null && candidates.getWidth() > 0
+                ? candidates.getWidth() : display.widthPixels;
+        Size maxSize = new Size(Math.max(button.getWidth(), AccountPicker.rowWidth(display, width)),
+                Math.max(height, Math.round(48 * display.density)));
         InlinePresentationSpec spec = new InlinePresentationSpec.Builder(
                 new Size(height, height), maxSize)
                 .setStyle(style)

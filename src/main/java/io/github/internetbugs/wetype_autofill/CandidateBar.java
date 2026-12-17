@@ -30,6 +30,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     private final List<View> hiddenTools = new ArrayList<>();
     private final int buttonId;
     private final int fixedButtonId;
+    private final AccountPicker picker;
     private RelativeLayout candidates;
     private View menu;
     private View logo;
@@ -37,9 +38,10 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     private ViewGroup actions;
     private boolean listening;
 
-    CandidateBar(ViewGroup area) {
+    CandidateBar(ViewGroup area, AccountPicker picker) {
         super(area.getContext());
         this.area = area;
+        this.picker = picker;
         edgeGap = Math.round(10 * getResources().getDisplayMetrics().density);
         // WeType 4.0.2's toolbar item background and optional fixed collapse button.
         buttonId = getResources().getIdentifier("l8", "id", WeTypeModule.PACKAGE);
@@ -108,6 +110,9 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
 
     void detach() {
         listening = false;
+        if (picker != null) {
+            picker.dismiss();
+        }
         restoreTools();
         area.getViewTreeObserver().removeOnGlobalLayoutListener(this);
         area.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -118,6 +123,9 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
 
     @Override
     protected void onDetachedFromWindow() {
+        if (picker != null) {
+            picker.dismiss();
+        }
         restoreTools();
         super.onDetachedFromWindow();
     }
@@ -231,12 +239,10 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             end = lastX;
         }
 
-        // Measure the widest returned suggestion, including its icon and account subtitle.
+        // Keep the whole row, including its actions, clear of WeType's tools.
         ViewGroup row = (ViewGroup) getChildAt(0);
-        int required = Math.round(220 * getResources().getDisplayMetrics().density);
-        for (int i = 0; i < row.getChildCount(); i++) {
-            required = Math.max(required, row.getChildAt(i).getMeasuredWidth());
-        }
+        int required = Math.max(Math.round(220 * getResources().getDisplayMetrics().density),
+                row.getMeasuredWidth());
         if (firstX - bounds.left >= required || firstX >= end || end - bounds.left < bounds.height()) {
             restoreTools();
             return firstX;
@@ -320,37 +326,21 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         if (listening && isShown()) {
             // Advance the fling before Android submits the surface crops for this frame.
             computeScroll();
-            clipSuggestions();
+            GradientDrawable background = buttonBackground(toolbarButton);
+            ViewGroup row = (ViewGroup) getChildAt(0);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                InlineStrip.SuggestionSlot slot = (InlineStrip.SuggestionSlot) row.getChildAt(i);
+                slot.matchToolbar(background);
+                InlineStrip.clipTo(this, slot, clip, previousClip);
+            }
+        }
+        if (picker != null && picker.getParent() != null) {
+            if (isShown()) {
+                picker.clipRows(clip, previousClip);
+            } else {
+                picker.dismiss();
+            }
         }
         return true;
-    }
-
-    // InlineContentView draws on a separate surface. Clip it to match the pill strip viewport.
-    private void clipSuggestions() {
-        ViewGroup row = (ViewGroup) getChildAt(0);
-        if (row == null) {
-            return;
-        }
-        GradientDrawable background = buttonBackground(toolbarButton);
-        for (int i = 0; i < row.getChildCount(); i++) {
-            InlineStrip.SuggestionSlot slot = (InlineStrip.SuggestionSlot) row.getChildAt(i);
-            View content = slot.getChildAt(0);
-            if (content == null) {
-                continue;
-            }
-            int x = row.getLeft() + slot.getLeft() + content.getLeft() - getScrollX();
-            int y = row.getTop() + slot.getTop() + content.getTop();
-            clip.set(0, 0, content.getWidth(), content.getHeight());
-            // An empty crop can expose the whole surface on Android 15.
-            if (!clip.intersect(-x, -y, getWidth() - x, getHeight() - y) || clip.isEmpty()) {
-                slot.setVisibility(INVISIBLE);
-                continue;
-            }
-            if (!content.getClipBounds(previousClip) || !previousClip.equals(clip)) {
-                content.setClipBounds(clip);
-            }
-            slot.matchToolbar(background);
-            slot.setVisibility(VISIBLE);
-        }
     }
 }
