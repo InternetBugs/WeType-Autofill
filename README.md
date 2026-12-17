@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" width="34%" alt="浅色键盘，账号建议与剪贴板按钮并排显示在微信输入法候选栏里"></a>
+  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" width="34%" alt="浅色键盘，两个账号与密码管理器快捷键并排显示"></a>
   &nbsp;&nbsp;
-  <a href="docs/screenshots/dark.png"><img src="docs/screenshots/dark.png" width="34%" alt="深色键盘，账号建议随键盘切换为深灰色背景和浅色文字"></a>
+  <a href="docs/screenshots/dark.png"><img src="docs/screenshots/dark.png" width="34%" alt="深色键盘，第一个账号右侧紧跟全部账号按钮"></a>
 </p>
 
 <p align="center">
@@ -20,12 +20,12 @@
 </p>
 
 <details>
-<summary><strong>查看横滑选账号、拼音选词和填充结果</strong></summary>
+<summary><strong>查看账号列表、拼音选词和填充结果</strong></summary>
 
-| 左右滑动 | 输入拼音 | 点选账号 |
+| 全部账号 | 输入拼音 | 点选账号 |
 | :---: | :---: | :---: |
-| [![向左滑动候选栏，露出第五个测试账号](docs/screenshots/scroll.png)](docs/screenshots/scroll.png) | [![输入拼音 d 后，候选栏显示“的、都、大”等汉字](docs/screenshots/pinyin.png)](docs/screenshots/pinyin.png) | [![测试表单显示账号和密码均已填入，密码以圆点遮盖](docs/screenshots/filled.png)](docs/screenshots/filled.png) |
-| 浏览更多已保存的账号 | 候选栏自动切回中文选词 | 系统填入账号和密码 |
+| [![选择框里有三个测试账号和密码管理器按钮](docs/screenshots/picker.png)](docs/screenshots/picker.png) | [![输入拼音 d 后，候选栏显示“的、都、大”等汉字](docs/screenshots/pinyin.png)](docs/screenshots/pinyin.png) | [![测试表单显示账号和密码均已填入，密码以圆点遮盖](docs/screenshots/filled.png)](docs/screenshots/filled.png) |
+| 上下滑动查看匹配的账号 | 候选栏自动切回中文选词 | 系统填入账号和密码 |
 
 </details>
 
@@ -39,7 +39,9 @@
 1. 安装[从源码构建](#从源码构建)的 APK，在 LSPosed 中启用 **微信输入法自动填充**。
 2. 勾选 **系统框架**（`android`）和 **微信输入法**（`com.tencent.wetype`）两个作用域，重启设备。
 3. 在系统设置中搜索「自动填充」，选择你的密码管理器，并将微信输入法设为当前键盘。
-4. 打开已保存账号的应用，轻点登录框。看到候选栏里的账号后，点选要使用的那一个。
+4. 打开已保存账号的应用，轻点登录框。点候选栏里的账号即可填充。账号太长时，在对应的按钮上左右滑动就能查看更多内容。
+
+只有 **1 或 2 个账号**时，每个账号都可以直接点，右侧的钥匙能打开密码管理器。**3 个及以上**时，第一个账号旁会出现「全部账号」。点开后可以上下滑动查看密码管理器返回的所有账号，也可以从这里打开密码管理器。
 
 ## 兼容性
 
@@ -60,7 +62,7 @@
 | 作用域 | 模块做了什么 |
 | --- | --- |
 | 系统框架 | Android 识别输入法时，为微信输入法开启内联建议支持。 |
-| 微信输入法 | 向系统请求建议，把系统返回的视图放进候选栏，最多显示 5 条。 |
+| 微信输入法 | 向系统请求最多 20 条内联建议，按密码管理器实际返回的内容展示。 |
 
 密码管理器负责匹配账号。点选建议后，Android 负责填入表单。模块只展示系统提供的建议视图，不读取或保存密码。
 
