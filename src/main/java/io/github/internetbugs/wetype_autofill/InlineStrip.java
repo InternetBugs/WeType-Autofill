@@ -3,9 +3,15 @@ package io.github.internetbugs.wetype_autofill;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -16,10 +22,12 @@ import android.util.Size;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.autofill.AutofillManager;
 import android.view.inputmethod.InlineSuggestion;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.widget.inline.InlineContentView;
 import android.widget.inline.InlinePresentationSpec;
 
@@ -48,16 +56,18 @@ final class InlineStrip {
         }
         active = suggestions;
         Context context = area.getContext();
-        Bundle firstStyle = active.get(0).getInfo().getInlinePresentationSpec().getStyle();
+        InlinePresentationSpec firstSpec = active.get(0).getInfo().getInlinePresentationSpec();
+        Bundle firstStyle = firstSpec.getStyle();
         AccountPicker picker = active.size() > 1 ? new AccountPicker(area, firstStyle) : null;
         CandidateBar bar = new CandidateBar(area, picker);
         scroll = bar;
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         float density = area.getResources().getDisplayMetrics().density;
+        int gap = Math.round(8 * density);
         GradientDrawable spacer = new GradientDrawable();
         spacer.setColor(Color.TRANSPARENT);
-        spacer.setSize(Math.round(8 * density), 0);
+        spacer.setSize(gap, 0);
         row.setDividerDrawable(spacer);
         row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         bar.addView(row, WRAP_CONTENT, MATCH_PARENT);
@@ -77,7 +87,9 @@ final class InlineStrip {
                 slot = new SuggestionSlot(context, spec.getStyle());
                 row.addView(slot, WRAP_CONTENT, MATCH_PARENT);
                 int height = spec.getMinSize().getHeight();
-                int width = spec.getStyle().getInt(InlineRequest.COMPACT_WIDTH, WRAP_CONTENT);
+                int available = spec.getStyle().getInt(InlineRequest.COMPACT_WIDTH,
+                        spec.getMaxSize().getWidth());
+                int width = Math.max(spec.getMinSize().getWidth(), available - height - gap);
                 size = new Size(width, height);
             } else {
                 slot = picker.addRow();
@@ -104,6 +116,36 @@ final class InlineStrip {
                 Log.w("WeTypeInline", "A suggestion could not be displayed");
             }
         }
+
+        SuggestionSlot manager = new SuggestionSlot(context, firstStyle);
+        if (picker == null) {
+            manager.setKeyAction(firstSpec.getMinSize().getHeight());
+        } else {
+            manager.setAction("密码管理器", "打开密码管理器", v -> openManager(context));
+        }
+        row.addView(manager, WRAP_CONTENT, MATCH_PARENT);
+    }
+
+    static boolean openManager(Context context) {
+        try {
+            AutofillManager autofill = context.getSystemService(AutofillManager.class);
+            ComponentName service = autofill == null ? null : autofill.getAutofillServiceComponentName();
+            if (service != null) {
+                String provider = service.getPackageName();
+                Intent launch = context.getPackageManager().getLaunchIntentForPackage(provider);
+                if (launch == null) {
+                    // Android can filter package queries while still allowing a direct launch.
+                    launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                            .setPackage(provider);
+                }
+                context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            }
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            // Some system providers have no launcher activity.
+        }
+        Toast.makeText(context, "无法打开当前自动填充服务的应用", Toast.LENGTH_SHORT).show();
+        return false;
     }
 
     // Each InlineContentView uses a separate surface which can draw past a scrolled edge.
@@ -145,15 +187,45 @@ final class InlineStrip {
             text.setGravity(Gravity.CENTER);
             text.setTextSize(14);
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            text.setTextColor(darkStyle ? 0xfff2f2f7 : 0xff252529);
+            text.setTextColor(foregroundColor());
             int padding = Math.round(12 * getResources().getDisplayMetrics().density);
             text.setPadding(padding, 0, padding, 0);
             text.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(text, WRAP_CONTENT, MATCH_PARENT);
             setContentDescription(description);
-            setForeground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x30888888),
-                    null, null));
+            setForeground(new RippleDrawable(ColorStateList.valueOf(0x30888888), null, null));
             setOnClickListener(click);
+        }
+
+        private int foregroundColor() {
+            return darkStyle ? 0xfff2f2f7 : 0xff252529;
+        }
+
+        void setKeyAction(int height) {
+            // Keep the shortcut as narrow as WeType's round buttons for a single account.
+            View key = new View(getContext()) {
+                private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    float unit = getHeight() / 34f;
+                    stroke.setStyle(Paint.Style.STROKE);
+                    stroke.setColor(foregroundColor());
+                    stroke.setStrokeWidth(2 * unit);
+                    stroke.setStrokeCap(Paint.Cap.ROUND);
+                    canvas.translate(getWidth() / 2f, getHeight() / 2f);
+                    canvas.rotate(-35);
+                    canvas.drawCircle(-5 * unit, 0, 4 * unit, stroke);
+                    canvas.drawLine(-unit, 0, 10 * unit, 0, stroke);
+                    canvas.drawLine(6 * unit, 0, 6 * unit, 3 * unit, stroke);
+                    canvas.drawLine(10 * unit, 0, 10 * unit, 4 * unit, stroke);
+                }
+            };
+            addView(key, height, MATCH_PARENT);
+            setContentDescription("打开密码管理器");
+            setTooltipText("打开密码管理器");
+            setForeground(new RippleDrawable(ColorStateList.valueOf(0x30888888), null, null));
+            setOnClickListener(v -> openManager(getContext()));
         }
 
         void matchToolbar(GradientDrawable button) {

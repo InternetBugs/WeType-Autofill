@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -78,6 +79,17 @@ final class AccountPicker extends FrameLayout {
         scroll.addView(rows, MATCH_PARENT, WRAP_CONTENT);
         // Give the list only the space left after measuring the fixed controls.
         sheet.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+
+        View separator = new View(context);
+        separator.setBackgroundColor(line);
+        sheet.addView(separator, MATCH_PARENT, 1);
+        TextView open = label("打开密码管理器", accent);
+        open.setOnClickListener(v -> {
+            if (InlineStrip.openManager(context)) {
+                dismiss();
+            }
+        });
+        sheet.addView(open, MATCH_PARENT, dp(48));
     }
 
     private TextView label(String text, int color) {
