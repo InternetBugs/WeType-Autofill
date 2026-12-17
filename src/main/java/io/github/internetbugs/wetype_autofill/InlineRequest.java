@@ -99,8 +99,7 @@ final class InlineRequest {
         Size button = CandidateBar.suggestionSize(display, candidates);
         int height = button.getHeight();
         style.putInt(COMPACT_WIDTH, button.getWidth());
-        // Android renders each suggestion only once. Allow a full row in the picker
-        // and request the compact height separately when there is just one result.
+        // Allow full-width rows in the picker and request smaller sizes for the toolbar.
         int width = candidates != null && candidates.getWidth() > 0
                 ? candidates.getWidth() : display.widthPixels;
         Size maxSize = new Size(Math.max(button.getWidth(), AccountPicker.rowWidth(display, width)),
@@ -109,8 +108,9 @@ final class InlineRequest {
                 new Size(height, height), maxSize)
                 .setStyle(style)
                 .build();
+        // Allow a vault shortcut in addition to the accounts, while bounding remote surfaces.
         return new InlineSuggestionsRequest.Builder(Collections.singletonList(spec))
-                .setMaxSuggestionCount(5)
+                .setMaxSuggestionCount(20)
                 .build();
     }
 }

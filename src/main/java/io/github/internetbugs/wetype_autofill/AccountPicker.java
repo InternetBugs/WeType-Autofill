@@ -25,15 +25,20 @@ final class AccountPicker extends FrameLayout {
     private final FrameLayout area;
     private final ScrollView scroll;
     private final LinearLayout rows;
+    private final LinearLayout toolbarRow;
+    private final FrameLayout shortcut;
+    private final FrameLayout firstRow;
 
     static int rowWidth(DisplayMetrics display, int width) {
         return Math.min(Math.round(MAX_WIDTH_DP * display.density),
                 width - 2 * Math.round(INSET_DP * display.density));
     }
 
-    AccountPicker(FrameLayout area, Bundle style) {
+    AccountPicker(FrameLayout area, Bundle style, LinearLayout toolbarRow, FrameLayout shortcut) {
         super(area.getContext());
         this.area = area;
+        this.toolbarRow = toolbarRow;
+        this.shortcut = shortcut;
         Context context = getContext();
         boolean dark = style.getBoolean(InlineRequest.DARK_STYLE,
                 InlineRequest.isDark(getResources().getConfiguration()));
@@ -74,6 +79,9 @@ final class AccountPicker extends FrameLayout {
         rows.setDividerDrawable(divider);
         rows.setShowDividers(LinearLayout.SHOW_DIVIDER_BEGINNING | LinearLayout.SHOW_DIVIDER_MIDDLE);
         rows.setDividerPadding(dp(14));
+        firstRow = addRow();
+        firstRow.setMinimumHeight(dp(48));
+        firstRow.setVisibility(GONE);
         scroll = new ScrollView(context);
         scroll.setOverScrollMode(OVER_SCROLL_NEVER);
         scroll.addView(rows, MATCH_PARENT, WRAP_CONTENT);
@@ -111,6 +119,22 @@ final class AccountPicker extends FrameLayout {
         return slot;
     }
 
+    FrameLayout targetFor(FrameLayout slot) {
+        return slot == shortcut && getParent() == area ? firstRow : slot;
+    }
+
+    // A suggestion can only be inflated once. Move the original system view so both
+    // entry points use the same fill operation, including after cancelling the sheet.
+    private void moveFirst(FrameLayout from, FrameLayout to) {
+        View content = from.getChildAt(0);
+        if (content != null) {
+            from.removeView(content);
+            to.addView(content);
+            to.setVisibility(VISIBLE);
+        }
+        from.setVisibility(from == firstRow ? GONE : INVISIBLE);
+    }
+
     void show() {
         if (getParent() == null && area.isShown()) {
             // Some IMEs draw behind Android's keyboard switcher and gesture bar.
@@ -126,6 +150,9 @@ final class AccountPicker extends FrameLayout {
             int inset = dp(INSET_DP);
             int side = Math.max(inset, (area.getWidth() - dp(MAX_WIDTH_DP)) / 2);
             setPadding(side, inset, side, inset + bottom);
+            toolbarRow.setVisibility(INVISIBLE);
+            scroll.scrollTo(0, 0);
+            moveFirst(shortcut, firstRow);
             // inputArea wraps the keyboard. The sheet must never increase its height.
             area.addView(this, MATCH_PARENT, area.getHeight());
         }
@@ -134,6 +161,8 @@ final class AccountPicker extends FrameLayout {
     void dismiss() {
         if (getParent() == area) {
             area.removeView(this);
+            moveFirst(firstRow, shortcut);
+            toolbarRow.setVisibility(VISIBLE);
         }
     }
 
