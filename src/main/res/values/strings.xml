@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">微信输入法自动填充</string>
-    <string name="description">在微信输入法上方显示 Android 密码管理器提供的自动填充建议</string>
+    <string name="description">在微信输入法候选栏中显示 Android 密码管理器的自动填充建议</string>
     <string-array name="scope" translatable="false">
         <item>android</item>
         <item>com.tencent.wetype</item>
