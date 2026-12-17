@@ -39,10 +39,11 @@ final class InlineRequest {
         DisplayMetrics display = service.getResources().getDisplayMetrics();
         RelativeLayout candidates = CandidateBar.currentCandidates(service);
         boolean dark = CandidateBar.isDark(candidates, isDark(service.getResources().getConfiguration()));
-        int chipPaddingH = Math.round(10 * display.density);
-        int titleMarginH = Math.round(4 * display.density);
-        int iconSize = Math.round(18 * display.density);
-        int iconGap = Math.round(2 * display.density);
+        int chipPaddingH = Math.round(6 * display.density);
+        int titleMarginH = Math.round(3 * display.density);
+        int titleEndMargin = Math.round(5 * display.density);
+        int iconSize = Math.round(16 * display.density);
+        int iconGap = Math.round(4 * display.density);
         int singleIconSize = Math.round(20 * display.density);
 
         // Transparent remote surface so SuggestionSlot draws WeType's borderless capsule pill.
@@ -80,15 +81,15 @@ final class InlineRequest {
                         .setEndIconStyle(endIcon)
                         .setSingleIconChipIconStyle(singleIcon)
                         .setTitleStyle(new TextViewStyle.Builder()
-                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                                .setTextColor(dark ? 0xe6ffffff : 0xe6000000)
-                                .setTypeface("sans-serif", Typeface.NORMAL)
-                                .setLayoutMargin(titleMarginH, 0, titleMarginH, 0)
-                                .build())
-                        .setSubtitleStyle(new TextViewStyle.Builder()
-                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                                 .setTextColor(dark ? 0xb3ffffff : 0xb3000000)
                                 .setTypeface("sans-serif", Typeface.NORMAL)
+                                .setLayoutMargin(titleMarginH, 0, titleEndMargin, 0)
+                                .build())
+                        .setSubtitleStyle(new TextViewStyle.Builder()
+                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                                .setTextColor(dark ? 0xf2ffffff : 0xe6000000)
+                                .setTypeface("sans-serif-medium", Typeface.NORMAL)
                                 .setLayoutMargin(0, 0, titleMarginH, 0)
                                 .build())
                         .build())

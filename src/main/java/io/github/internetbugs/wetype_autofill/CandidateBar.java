@@ -2,6 +2,7 @@ package io.github.internetbugs.wetype_autofill;
 
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
@@ -79,9 +80,32 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     }
 
     static boolean isDark(RelativeLayout candidates, boolean fallback) {
-        View button = candidates == null ? null : findPart(candidates, "l8");
-        GradientDrawable background = buttonBackground(button);
-        return background == null ? fallback : isDarkButton(background.getColor().getDefaultColor());
+        if (candidates != null) {
+            for (String part : new String[]{"l8", "l2", "v9"}) {
+                GradientDrawable background = buttonBackground(findPart(candidates, part));
+                if (background != null) {
+                    return isDarkButton(background.getColor().getDefaultColor());
+                }
+            }
+            for (View current = candidates; current != null;
+                    current = current.getParent() instanceof View parent ? parent : null) {
+                Drawable background = current.getBackground();
+                Drawable active = background == null ? null : background.getCurrent();
+                int color = 0;
+                if (active instanceof ColorDrawable solid) {
+                    color = solid.getColor();
+                } else if (active instanceof GradientDrawable shape && shape.getColor() != null) {
+                    color = shape.getColor().getDefaultColor();
+                }
+                if (Color.alpha(color) >= 128) {
+                    return Color.luminance(color) < 0.35f;
+                }
+                if (current.getId() == android.R.id.inputArea) {
+                    break;
+                }
+            }
+        }
+        return fallback;
     }
 
     // WeType uses opaque white in light mode and translucent white (#21ffffff) in dark mode.
