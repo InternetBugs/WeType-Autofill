@@ -20,4 +20,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WeTypeInline"
+rootProject.name = "WeType-Autofill"
