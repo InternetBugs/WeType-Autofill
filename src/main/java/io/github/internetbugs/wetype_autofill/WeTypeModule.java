@@ -31,6 +31,8 @@ public final class WeTypeModule implements IXposedHookLoadPackage {
 
     private static void enableInlineSuggestions() throws NoSuchFieldException {
         // Set the flag as Android builds the IME list. The getter can be inlined by ART.
+        // LSPosed runs this lookup in system_server. handleLoadPackage logs lookup failures.
+        //noinspection BlockedPrivateApi
         Field enabled = InputMethodInfo.class.getDeclaredField("mInlineSuggestionsEnabled");
         enabled.setAccessible(true);
         XposedBridge.hookAllConstructors(InputMethodInfo.class, new XC_MethodHook() {

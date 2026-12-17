@@ -14,6 +14,21 @@ android {
         versionName '0.2.2'
     }
 
+    def signingFile = new File(gradle.gradleUserHomeDir, 'WeType-Autofill/signing.properties')
+    if (signingFile.isFile()) {
+        def credentials = new Properties()
+        signingFile.withReader('UTF-8') { credentials.load(it) }
+
+        signingConfigs.create('release') {
+            storeFile file(credentials.storeFile)
+            storeType 'PKCS12'
+            storePassword credentials.storePassword
+            keyAlias credentials.keyAlias
+            keyPassword credentials.storePassword
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
