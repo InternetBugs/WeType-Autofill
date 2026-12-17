@@ -93,11 +93,10 @@ final class InlineRequest {
         // Android can resend the original presentation after the keyboard changes theme.
         style.putBoolean(DARK_STYLE, dark);
 
-        int height = CandidateBar.pillHeight(service);
-        int maxWidth = Math.min(Math.round(240 * display.density),
-                display.widthPixels - Math.round(140 * display.density));
+        Size maxSize = CandidateBar.suggestionSize(service);
+        int height = maxSize.getHeight();
         InlinePresentationSpec spec = new InlinePresentationSpec.Builder(
-                new Size(height, height), new Size(Math.max(height, maxWidth), height))
+                new Size(height, height), maxSize)
                 .setStyle(style)
                 .build();
         return new InlineSuggestionsRequest.Builder(Collections.singletonList(spec))

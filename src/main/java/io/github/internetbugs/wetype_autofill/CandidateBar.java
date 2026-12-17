@@ -2,14 +2,18 @@ package io.github.internetbugs.wetype_autofill;
 
 import android.graphics.Rect;
 import android.inputmethodservice.InputMethodService;
+import android.util.Size;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.HorizontalScrollView;
 import android.widget.RelativeLayout;
 
+import java.util.ArrayList;
+import java.util.List;
+
 final class CandidateBar extends HorizontalScrollView implements ViewTreeObserver.OnGlobalLayoutListener,
-        ViewTreeObserver.OnPreDrawListener {
+        ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
     private static final String CANDIDATE_VIEW =
             WeTypeModule.PACKAGE + ".plugin.hld.candidate.ImeCandidateView";
 
@@ -19,6 +23,8 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     private final Rect temp = new Rect();
     private final Rect clip = new Rect();
     private final Rect previousClip = new Rect();
+    private final List<View> hiddenTools = new ArrayList<>();
+    private final int buttonId;
     private RelativeLayout candidates;
     private View menu;
     private View logo;
@@ -29,33 +35,32 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         super(area.getContext());
         this.area = area;
         edgeGap = Math.round(10 * getResources().getDisplayMetrics().density);
+        buttonId = getResources().getIdentifier("l8", "id", WeTypeModule.PACKAGE);
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
         setVisibility(INVISIBLE);
     }
 
-    static int pillHeight(InputMethodService service) {
+    static Size suggestionSize(InputMethodService service) {
         float density = service.getResources().getDisplayMetrics().density;
-        int fallback = Math.round(34.3f * density);
-        if (service.getWindow() == null || service.getWindow().getWindow() == null) {
-            return fallback;
+        int height = Math.round(34.3f * density);
+        int width = service.getResources().getDisplayMetrics().widthPixels;
+        int inset = Math.round(60 * density);
+        View area = service.getWindow() == null || service.getWindow().getWindow() == null
+                ? null : service.getWindow().getWindow().findViewById(android.R.id.inputArea);
+        RelativeLayout candidates = area instanceof ViewGroup group ? findCandidates(group) : null;
+        if (candidates != null && candidates.getWidth() > 0) {
+            width = candidates.getWidth();
+            View logo = findPart(candidates, "v9");
+            if (logo != null && logo.getWidth() > 0 && logo.getHeight() > 0) {
+                Rect rect = new Rect(0, 0, logo.getWidth(), logo.getHeight());
+                candidates.offsetDescendantRectToMyCoords(logo, rect);
+                inset = rect.right + Math.round(10 * density);
+                height = Math.max(Math.round(30 * density), Math.min(Math.round(42 * density), rect.height()));
+            }
         }
-        View area = service.getWindow().getWindow().findViewById(android.R.id.inputArea);
-        if (!(area instanceof ViewGroup group)) {
-            return fallback;
-        }
-        RelativeLayout candidates = findCandidates(group);
-        if (candidates == null) {
-            return fallback;
-        }
-        int id = candidates.getResources().getIdentifier("v9", "id", WeTypeModule.PACKAGE);
-        View logo = id == 0 ? null : candidates.findViewById(id);
-        if (logo == null || logo.getHeight() <= 0) {
-            return fallback;
-        }
-        int min = Math.round(30 * density);
-        int max = Math.round(42 * density);
-        return Math.max(min, Math.min(max, logo.getHeight()));
+        int maxWidth = Math.min(Math.round(360 * density), width - 2 * inset);
+        return new Size(Math.max(height, maxWidth), height);
     }
 
     void attach() {
@@ -69,6 +74,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
 
     void detach() {
         listening = false;
+        restoreTools();
         area.getViewTreeObserver().removeOnGlobalLayoutListener(this);
         area.getViewTreeObserver().removeOnPreDrawListener(this);
         if (getParent() instanceof ViewGroup parent) {
@@ -82,6 +88,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             return;
         }
         if (candidates == null || !candidates.isAttachedToWindow()) {
+            restoreTools();
             candidates = findCandidates(area);
             if (candidates == null) {
                 return;
@@ -92,18 +99,20 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             logo = null;
         }
         if (menu == null || !menu.isAttachedToWindow()) {
-            menu = findPart("v8");
+            menu = findPart(candidates, "v8");
         }
         if (logo == null || !logo.isAttachedToWindow()) {
-            logo = findPart("v9");
+            logo = findPart(candidates, "v9");
         }
-        if (actions == null || actions.getParent() != candidates) {
-            View tools = findPart("lg");
+        if (actions == null || !actions.isAttachedToWindow()) {
+            restoreTools();
+            View tools = findPart(candidates, "lg");
             actions = tools instanceof ViewGroup group ? group : null;
         }
 
         // WeType hides the menu while composing or showing its clipboard strip.
         if (menu == null || !menu.isShown() || menu.getWidth() == 0) {
+            restoreTools();
             setVisibility(INVISIBLE);
             return;
         }
@@ -112,22 +121,20 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         if (logo != null && logo.isShown() && logo.getWidth() > 0 && logo.getHeight() > 0) {
             bounds.set(0, 0, logo.getWidth(), logo.getHeight());
             candidates.offsetDescendantRectToMyCoords(logo, bounds);
-            int leftInset = bounds.left;
-            int circleHeight = bounds.height();
             bounds.left = bounds.right + edgeGap;
-            bounds.right = actionCircleLeft(circleHeight, leftInset) - edgeGap;
         } else {
             bounds.set(0, 0, menu.getWidth(), menu.getHeight());
             candidates.offsetDescendantRectToMyCoords(menu, bounds);
             int pill = Math.round(34.3f * getResources().getDisplayMetrics().density);
             int top = bounds.top + Math.max(0, (bounds.height() - pill) / 2);
             bounds.left = bounds.right;
-            bounds.right = actionStart();
             bounds.top = top;
             bounds.bottom = top + pill;
         }
 
+        bounds.right = toolbarBoundary();
         if (bounds.width() < bounds.height() || bounds.height() <= 0) {
+            restoreTools();
             setVisibility(INVISIBLE);
             return;
         }
@@ -150,67 +157,97 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         setVisibility(VISIBLE);
     }
 
-    private int actionCircleLeft(int circleHeight, int leftInset) {
-        if (actions == null || !actions.isShown() || actions.getChildCount() == 0) {
-            return candidates.getWidth() - leftInset - circleHeight;
+    private int toolbarBoundary() {
+        // WeType either pins the collapse button separately (l2) or puts it last in lg.
+        View fixed = findPart(candidates, "l2");
+        boolean pinned = fixed != null && fixed.isShown() && fixed.getWidth() > 0;
+        int end = pinned ? buttonLeft(fixed) - edgeGap : candidates.getWidth() - bounds.left;
+        if (actions == null || !actions.isShown()) {
+            restoreTools();
+            return end;
         }
-        View leftmost = null;
-        int leftmostX = candidates.getWidth();
+
+        View last = null;
+        int firstX = end;
+        int lastX = -1;
         for (int i = 0; i < actions.getChildCount(); i++) {
             View action = actions.getChildAt(i);
-            if (action.getVisibility() == VISIBLE && action.getWidth() > 0) {
-                int x = actions.getLeft() + action.getLeft();
-                if (x < leftmostX) {
-                    leftmostX = x;
-                    leftmost = action;
-                }
+            if (action.getWidth() == 0 || action.getVisibility() == GONE
+                    || (action.getVisibility() == INVISIBLE && !hiddenTools.contains(action))) {
+                continue;
+            }
+            int x = buttonLeft(action) - edgeGap;
+            firstX = Math.min(firstX, x);
+            if (x > lastX) {
+                lastX = x;
+                last = action;
             }
         }
-        if (leftmost == null) {
-            return candidates.getWidth() - leftInset - circleHeight;
+        if (!pinned && last != null) {
+            end = lastX;
         }
-        View circle = findSquareButton(leftmost, circleHeight);
-        if (circle != null) {
-            temp.set(0, 0, circle.getWidth(), circle.getHeight());
-            candidates.offsetDescendantRectToMyCoords(circle, temp);
-            return temp.left;
-        }
-        return leftmostX + Math.max(0, leftInset / 2);
-    }
 
-    private static View findSquareButton(View view, int size) {
-        if (view.getVisibility() != VISIBLE) {
-            return null;
+        // Measure the widest returned suggestion, including its icon and account subtitle.
+        ViewGroup row = (ViewGroup) getChildAt(0);
+        int required = Math.round(220 * getResources().getDisplayMetrics().density);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            required = Math.max(required, row.getChildAt(i).getMeasuredWidth());
         }
-        if (Math.abs(view.getHeight() - size) <= 2 && Math.abs(view.getWidth() - size) <= 2) {
-            return view;
+        if (firstX - bounds.left >= required || firstX >= end || end - bounds.left < bounds.height()) {
+            restoreTools();
+            return firstX;
         }
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View match = findSquareButton(group.getChildAt(i), size);
-                if (match != null) {
-                    return match;
-                }
-            }
-        }
-        return null;
-    }
-
-    private int actionStart() {
-        if (actions == null || !actions.isShown() || actions.getChildCount() == 0) {
-            return candidates.getWidth() - menu.getWidth();
-        }
-        int right = candidates.getWidth();
+        // INVISIBLE keeps the toolbar's measurements stable while suggestions occupy its space.
         for (int i = 0; i < actions.getChildCount(); i++) {
             View action = actions.getChildAt(i);
-            if (action.getVisibility() == VISIBLE) {
-                right = Math.min(right, actions.getLeft() + action.getLeft());
+            if (!pinned && action == last) {
+                restoreTool(action);
+            } else if (action.getVisibility() == VISIBLE) {
+                if (!hiddenTools.contains(action)) {
+                    hiddenTools.add(action);
+                    action.addOnAttachStateChangeListener(this);
+                }
+                action.setVisibility(INVISIBLE);
             }
         }
-        return right;
+        return end;
     }
 
-    private View findPart(String name) {
+    private int buttonLeft(View action) {
+        View button = buttonId == 0 ? null : action.findViewById(buttonId);
+        if (button == null || button.getWidth() == 0) {
+            button = action;
+        }
+        temp.set(0, 0, button.getWidth(), button.getHeight());
+        candidates.offsetDescendantRectToMyCoords(button, temp);
+        return temp.left;
+    }
+
+    private void restoreTools() {
+        while (!hiddenTools.isEmpty()) {
+            restoreTool(hiddenTools.get(hiddenTools.size() - 1));
+        }
+    }
+
+    private void restoreTool(View action) {
+        if (hiddenTools.remove(action)) {
+            action.removeOnAttachStateChangeListener(this);
+            if (action.getVisibility() == INVISIBLE) {
+                action.setVisibility(VISIBLE);
+            }
+        }
+    }
+
+    @Override
+    public void onViewAttachedToWindow(View view) {}
+
+    @Override
+    public void onViewDetachedFromWindow(View view) {
+        // RecyclerView may reuse this item for a different tool.
+        restoreTool(view);
+    }
+
+    private static View findPart(RelativeLayout candidates, String name) {
         int id = candidates.getResources().getIdentifier(name, "id", WeTypeModule.PACKAGE);
         return id == 0 ? null : candidates.findViewById(id);
     }
