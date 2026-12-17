@@ -21,7 +21,7 @@ public final class WeTypeModule implements IXposedHookLoadPackage {
                     ("android".equals(app.processName) || "system_server".equals(app.processName))) {
                 enableInlineSuggestions();
             } else if (PACKAGE.equals(app.packageName) && (PACKAGE + ":hld").equals(app.processName)) {
-                KeyboardHooks.install(app.classLoader);
+                KeyboardHooks.install();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             XposedBridge.log(TAG + "Hook installation failed in " + app.processName

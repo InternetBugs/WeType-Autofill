@@ -21,9 +21,31 @@ final class KeyboardHooks {
 
     private KeyboardHooks() {}
 
-    static void install(ClassLoader loader) throws ReflectiveOperationException {
-        Class<? extends InputMethodService> ime = Class.forName(WeTypeModule.SERVICE, false, loader)
-                .asSubclass(InputMethodService.class);
+    static void install() throws NoSuchMethodException {
+        // WeType can replace its class loader with Tinker after package load.
+        // Bind to the service Android actually creates, once per keyboard process.
+        XposedBridge.hookMethod(InputMethodService.class.getMethod("onCreate"), new XC_MethodHook() {
+            private boolean registered;
+
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                InputMethodService service = (InputMethodService) param.thisObject;
+                if (registered || !WeTypeModule.SERVICE.equals(service.getClass().getName())) {
+                    return;
+                }
+                registered = true;
+                try {
+                    registerCallbacks(service.getClass());
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                    XposedBridge.log(WeTypeModule.TAG + "Keyboard hook installation failed ("
+                            + error.getClass().getSimpleName() + ")");
+                }
+            }
+        });
+    }
+
+    private static void registerCallbacks(Class<? extends InputMethodService> ime)
+            throws NoSuchMethodException {
         Method request = ime.getMethod("onCreateInlineSuggestionsRequest", Bundle.class);
         Method response = ime.getMethod("onInlineSuggestionsResponse", InlineSuggestionsResponse.class);
         if (request.getDeclaringClass() != InputMethodService.class ||
