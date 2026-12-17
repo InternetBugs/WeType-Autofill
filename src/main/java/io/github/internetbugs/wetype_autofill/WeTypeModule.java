@@ -1,5 +1,7 @@
 package io.github.internetbugs.wetype_autofill;
 
+import android.service.autofill.InlinePresentation;
+import android.view.inputmethod.InlineSuggestionsRequest;
 import android.view.inputmethod.InputMethodInfo;
 
 import java.lang.reflect.Field;
@@ -11,6 +13,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public final class WeTypeModule implements IXposedHookLoadPackage {
     static final String PACKAGE = "com.tencent.wetype";
+    static final String BITWARDEN = "com.x8bit.bitwarden";
     static final String SERVICE = PACKAGE + ".plugin.hld.WxHldService";
     static final String TAG = "[WeTypeInline] ";
 
@@ -20,6 +23,7 @@ public final class WeTypeModule implements IXposedHookLoadPackage {
             if ("android".equals(app.packageName) &&
                     ("android".equals(app.processName) || "system_server".equals(app.processName))) {
                 enableInlineSuggestions();
+                installAccountStyle(app.classLoader);
             } else if (PACKAGE.equals(app.packageName) && (PACKAGE + ":hld").equals(app.processName)) {
                 KeyboardHooks.install();
             }
@@ -27,6 +31,26 @@ public final class WeTypeModule implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + "Hook installation failed in " + app.processName
                     + " (" + error.getClass().getSimpleName() + ")");
         }
+    }
+
+    private static void installAccountStyle(ClassLoader loader) throws ClassNotFoundException {
+        Class<?> factory = Class.forName("com.android.server.autofill.ui.InlineSuggestionFactory",
+                false, loader);
+        // Android releases differ in the trailing parameters of this method.
+        XposedBridge.hookAllMethods(factory, "mergedInlinePresentation", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (param.hasThrowable() || !(param.getResult() instanceof InlinePresentation original)
+                        || param.args.length == 0 || !(param.args[0] instanceof InlineSuggestionsRequest request)
+                        || !PACKAGE.equals(request.getHostPackageName())) {
+                    return;
+                }
+                InlinePresentation styled = AccountPresentation.apply(request, original);
+                if (styled != original) {
+                    param.setResult(styled);
+                }
+            }
+        });
     }
 
     private static void enableInlineSuggestions() throws NoSuchFieldException {

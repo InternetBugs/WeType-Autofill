@@ -167,7 +167,7 @@ final class InlineStrip {
     static int accountCount(int count, InlineSuggestionInfo last, ComponentName service) {
         // Bitwarden appends a vault action to its matching accounts. Authentication alone
         // isn't enough to tell them apart, since an account can require it too.
-        boolean vault = service != null && "com.x8bit.bitwarden".equals(service.getPackageName())
+        boolean vault = service != null && WeTypeModule.BITWARDEN.equals(service.getPackageName())
                 && InlineSuggestionInfo.SOURCE_AUTOFILL.equals(last.getSource())
                 && InlineSuggestionInfo.TYPE_ACTION.equals(last.getType());
         return vault ? count - 1 : count;
@@ -232,8 +232,7 @@ final class InlineStrip {
         slot.setVisibility(View.VISIBLE);
     }
 
-    // Keep long suggestions at their natural width. Android renders the site before the
-    // username and otherwise truncates both accounts to the same domain.
+    // Keep the account prefix visible and let the user scroll to the rest.
     private static final class AccountScroll extends HorizontalScrollView {
         AccountScroll(Context context) {
             super(context);
@@ -248,17 +247,6 @@ final class InlineStrip {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
             return super.onInterceptTouchEvent(event);
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            super.onLayout(changed, left, top, right, bottom);
-            if (changed) {
-                int overflow = getChildAt(0).getWidth() - getWidth();
-                // Show the end of the username when most of the suggestion fits.
-                // On narrow buttons keep more of its distinguishing prefix visible.
-                scrollTo(overflow <= getWidth() / 2 ? overflow : Math.round(overflow * 0.75f), 0);
-            }
         }
     }
 
@@ -278,7 +266,7 @@ final class InlineStrip {
 
         private void showOverflow(AccountScroll scroller) {
             float density = getResources().getDisplayMetrics().density;
-            int inset = Math.round(14 * density);
+            int inset = Math.round(11 * density);
             setPadding(inset, 0, inset, 0);
             ellipsis = new Paint(Paint.ANTI_ALIAS_FLAG);
             ellipsis.setTextAlign(Paint.Align.CENTER);

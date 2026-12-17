@@ -24,6 +24,7 @@ import java.util.Collections;
 final class InlineRequest {
     static final String DARK_STYLE = "io.github.internetbugs.wetype_autofill.dark";
     static final String COMPACT_WIDTH = "io.github.internetbugs.wetype_autofill.width";
+    static final String ACCOUNT_STYLE = "io.github.internetbugs.wetype_autofill.accountStyle";
 
     private InlineRequest() {}
 
@@ -51,7 +52,7 @@ final class InlineRequest {
                 .setBackgroundColor(Color.TRANSPARENT)
                 .setPadding(chipPaddingH, 0, chipPaddingH, 0)
                 .build();
-        ViewStyle singleIconChip = new ViewStyle.Builder()
+        ViewStyle unpaddedChip = new ViewStyle.Builder()
                 .setBackgroundColor(Color.TRANSPARENT)
                 .setPadding(0, 0, 0, 0)
                 .build();
@@ -73,10 +74,16 @@ final class InlineRequest {
                 .setMaxHeight(singleIconSize)
                 .build();
 
+        TextViewStyle account = new TextViewStyle.Builder()
+                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                .setTextColor(dark ? 0xf2ffffff : 0xe6000000)
+                .setTypeface("sans-serif-medium", Typeface.NORMAL)
+                .setLayoutMargin(0, 0, titleMarginH, 0)
+                .build();
         Bundle style = UiVersions.newStylesBuilder()
                 .addStyle(InlineSuggestionUi.newStyleBuilder()
                         .setChipStyle(chip)
-                        .setSingleIconChipStyle(singleIconChip)
+                        .setSingleIconChipStyle(unpaddedChip)
                         .setStartIconStyle(startIcon)
                         .setEndIconStyle(endIcon)
                         .setSingleIconChipIconStyle(singleIcon)
@@ -86,20 +93,37 @@ final class InlineRequest {
                                 .setTypeface("sans-serif", Typeface.NORMAL)
                                 .setLayoutMargin(titleMarginH, 0, titleEndMargin, 0)
                                 .build())
-                        .setSubtitleStyle(new TextViewStyle.Builder()
-                                .setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                                .setTextColor(dark ? 0xf2ffffff : 0xe6000000)
-                                .setTypeface("sans-serif-medium", Typeface.NORMAL)
-                                .setLayoutMargin(0, 0, titleMarginH, 0)
-                                .build())
+                        .setSubtitleStyle(account)
                         .build())
                 .build();
-        // Android can resend the original presentation after the keyboard changes theme.
-        style.putBoolean(DARK_STYLE, dark);
-
+        // Android's remote renderer can retain the gaps around zero-width views.
+        // Omit the outer padding for suggestions displaying only the account.
+        Bundle accountStyle = UiVersions.newStylesBuilder()
+                .addStyle(InlineSuggestionUi.newStyleBuilder()
+                        .setChipStyle(unpaddedChip)
+                        .setStartIconStyle(new ImageViewStyle.Builder()
+                                .setMaxWidth(0).setMaxHeight(0)
+                                .setLayoutMargin(0, 0, 0, 0)
+                                .build())
+                        .setTitleStyle(new TextViewStyle.Builder()
+                                .setTextSize(TypedValue.COMPLEX_UNIT_PX, 0)
+                                .setTextColor(Color.TRANSPARENT)
+                                .setLayoutMargin(0, 0, 0, 0)
+                                .build())
+                        .setSubtitleStyle(account)
+                        .setEndIconStyle(endIcon)
+                        .build())
+                .build();
         Size button = CandidateBar.suggestionSize(display, candidates);
         int height = button.getHeight();
-        style.putInt(COMPACT_WIDTH, button.getWidth());
+        // Android can resend the original presentation after the keyboard changes theme.
+        for (Bundle presentation : new Bundle[]{style, accountStyle}) {
+            presentation.putBoolean(DARK_STYLE, dark);
+            presentation.putInt(COMPACT_WIDTH, button.getWidth());
+        }
+        Bundle extras = new Bundle();
+        extras.putBundle(ACCOUNT_STYLE, accountStyle);
+
         // Allow full-width rows in the picker and request smaller sizes for the toolbar.
         int width = candidates != null && candidates.getWidth() > 0
                 ? candidates.getWidth() : display.widthPixels;
@@ -111,6 +135,7 @@ final class InlineRequest {
                 .build();
         // Allow a vault shortcut in addition to the accounts, while bounding remote surfaces.
         return new InlineSuggestionsRequest.Builder(Collections.singletonList(spec))
+                .setExtras(extras)
                 .setMaxSuggestionCount(20)
                 .build();
     }
