@@ -13,6 +13,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             WeTypeModule.PACKAGE + ".plugin.hld.candidate.ImeCandidateView";
 
     private final ViewGroup area;
+    private final int minVisibleWidth;
     private final Rect bounds = new Rect();
     private final Rect clip = new Rect();
     private final Rect previousClip = new Rect();
@@ -24,6 +25,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
     CandidateBar(ViewGroup area) {
         super(area.getContext());
         this.area = area;
+        minVisibleWidth = Math.round(24 * getResources().getDisplayMetrics().density);
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
         setFillViewport(true);
@@ -152,6 +154,8 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         if (row == null) {
             return;
         }
+        int left = row.getWidth();
+        int right = 0;
         for (int i = 0; i < row.getChildCount(); i++) {
             ViewGroup slot = (ViewGroup) row.getChildAt(i);
             View content = slot.getChildAt(0);
@@ -161,14 +165,22 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
             int x = row.getLeft() + slot.getLeft() + content.getLeft() - getScrollX();
             clip.set(0, 0, content.getWidth(), content.getHeight());
             // An empty crop can expose the whole surface on Android 15.
-            if (!clip.intersect(-x, 0, getWidth() - x, getHeight())) {
-                content.setVisibility(INVISIBLE);
+            if (!clip.intersect(-x, 0, getWidth() - x, getHeight())
+                    || clip.width() < Math.min(minVisibleWidth, content.getWidth())) {
+                slot.setVisibility(INVISIBLE);
                 continue;
             }
             if (!content.getClipBounds(previousClip) || !previousClip.equals(clip)) {
                 content.setClipBounds(clip);
             }
-            content.setVisibility(VISIBLE);
+            slot.setVisibility(VISIBLE);
+            left = Math.min(left, slot.getLeft());
+            right = Math.max(right, slot.getRight());
+        }
+        // LinearLayout still draws dividers next to invisible slots.
+        clip.set(left, 0, right, row.getHeight());
+        if (!row.getClipBounds(previousClip) || !previousClip.equals(clip)) {
+            row.setClipBounds(clip);
         }
     }
 }
