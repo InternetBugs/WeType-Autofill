@@ -1,4 +1,4 @@
-package dev.wetypeinline;
+package io.github.internetbugs.wetype_autofill;
 
 import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
@@ -17,7 +17,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 final class KeyboardHooks {
-    private static final String SESSION = "dev.wetypeinline.session";
+    private static final String SESSION = "io.github.internetbugs.wetype_autofill.session";
 
     private KeyboardHooks() {}
 

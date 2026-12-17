@@ -1,4 +1,4 @@
-package dev.wetypeinline;
+package io.github.internetbugs.wetype_autofill;
 
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -21,7 +21,7 @@ import androidx.autofill.inline.v1.InlineSuggestionUi;
 import java.util.Collections;
 
 final class InlineRequest {
-    static final String DARK_STYLE = "dev.wetypeinline.dark";
+    static final String DARK_STYLE = "io.github.internetbugs.wetype_autofill.dark";
 
     private InlineRequest() {}
 

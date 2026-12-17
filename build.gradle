@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'dev.wetypeinline'
+    namespace 'io.github.internetbugs.wetype_autofill'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'dev.wetypeinline'
+        applicationId 'io.github.internetbugs.wetype_autofill'
         minSdk 30
         targetSdk 35
         versionCode 5

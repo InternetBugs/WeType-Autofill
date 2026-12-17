@@ -1,4 +1,4 @@
-package dev.wetypeinline;
+package io.github.internetbugs.wetype_autofill;
 
 import android.view.inputmethod.InputMethodInfo;
 

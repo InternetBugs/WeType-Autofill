@@ -1,4 +1,4 @@
-package dev.wetypeinline;
+package io.github.internetbugs.wetype_autofill;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
