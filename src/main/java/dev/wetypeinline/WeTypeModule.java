@@ -1,0 +1,55 @@
+package dev.wetypeinline;
+
+import android.view.inputmethod.InputMethodInfo;
+
+import java.lang.reflect.Field;
+
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+public final class WeTypeModule implements IXposedHookLoadPackage {
+    static final String PACKAGE = "com.tencent.wetype";
+    static final String SERVICE = PACKAGE + ".plugin.hld.WxHldService";
+    static final String TAG = "[WeTypeInline] ";
+
+    @Override
+    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam app) {
+        try {
+            if ("android".equals(app.packageName) &&
+                    ("android".equals(app.processName) || "system_server".equals(app.processName))) {
+                enableInlineSuggestions();
+            } else if (PACKAGE.equals(app.packageName) && (PACKAGE + ":hld").equals(app.processName)) {
+                KeyboardHooks.install(app.classLoader);
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            XposedBridge.log(TAG + "Hook installation failed in " + app.processName
+                    + " (" + error.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private static void enableInlineSuggestions() throws NoSuchFieldException {
+        // Set the flag as Android builds the IME list. The getter can be inlined by ART.
+        Field enabled = InputMethodInfo.class.getDeclaredField("mInlineSuggestionsEnabled");
+        enabled.setAccessible(true);
+        XposedBridge.hookAllConstructors(InputMethodInfo.class, new XC_MethodHook() {
+            private boolean logged;
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) throws IllegalAccessException {
+                if (param.hasThrowable()) {
+                    return;
+                }
+                InputMethodInfo info = (InputMethodInfo) param.thisObject;
+                if (PACKAGE.equals(info.getPackageName()) && SERVICE.equals(info.getServiceName())) {
+                    enabled.setBoolean(info, true);
+                    if (!logged) {
+                        logged = true;
+                        XposedBridge.log(TAG + "WeType inline suggestions enabled in system_server");
+                    }
+                }
+            }
+        });
+    }
+}
