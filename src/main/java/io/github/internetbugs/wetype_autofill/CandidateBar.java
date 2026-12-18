@@ -112,6 +112,12 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         return null;
     }
 
+    void showPicker() {
+        if (picker != null) {
+            picker.show(buttonBackground(toolbarButton));
+        }
+    }
+
     void attach() {
         if (!listening) {
             listening = true;
@@ -336,10 +342,11 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         if (listening && menu != null && menu.isShown() != (getVisibility() == VISIBLE)) {
             onGlobalLayout();
         }
+        GradientDrawable background = null;
         if (listening && isShown()) {
             // Advance the fling before Android submits the surface crops for this frame.
             computeScroll();
-            GradientDrawable background = buttonBackground(toolbarButton);
+            background = buttonBackground(toolbarButton);
             ViewGroup row = (ViewGroup) getChildAt(0);
             for (int i = 0; i < row.getChildCount(); i++) {
                 InlineStrip.SuggestionSlot slot = (InlineStrip.SuggestionSlot) row.getChildAt(i);
@@ -349,6 +356,7 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         }
         if (picker != null && picker.getParent() != null) {
             if (isShown()) {
+                picker.syncTheme(background);
                 picker.clipRows(clip, previousClip);
             } else {
                 picker.dismiss();

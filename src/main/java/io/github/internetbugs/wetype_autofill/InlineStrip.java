@@ -58,7 +58,8 @@ final class InlineStrip {
         int accounts = accountCount(count, last, currentService(context));
         SuggestionSlot first = new SuggestionSlot(context, firstStyle);
         LinearLayout row = new LinearLayout(context);
-        AccountPicker picker = accounts > 2 ? new AccountPicker(area, firstStyle, row, first) : null;
+        AccountPicker picker = accounts > 2
+                ? new AccountPicker(area, keyboard, firstStyle, row, first) : null;
         CandidateBar bar = new CandidateBar(area, picker);
         scroll = bar;
         row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -82,7 +83,7 @@ final class InlineStrip {
         }
         if (picker != null) {
             SuggestionSlot action = new SuggestionSlot(context, firstStyle);
-            action.setPickerAction(v -> picker.show());
+            action.setPickerAction(v -> bar.showPicker());
             row.addView(action, WRAP_CONTENT, MATCH_PARENT);
             for (int i = 1; i < active.size(); i++) {
                 InlineSuggestion suggestion = active.get(i);
