@@ -22,6 +22,7 @@ public final class WeTypeModule implements IXposedHookLoadPackage {
         try {
             if ("android".equals(app.packageName) &&
                     ("android".equals(app.processName) || "system_server".equals(app.processName))) {
+                AutofillKeepAlive.install(app.classLoader);
                 enableInlineSuggestions();
                 installAccountStyle(app.classLoader);
             } else if (PACKAGE.equals(app.packageName) && (PACKAGE + ":hld").equals(app.processName)) {
