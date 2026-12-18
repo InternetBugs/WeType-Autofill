@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" width="34%" alt="浅色键盘，两个账号并排显示"></a>
+  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" width="37%" alt="浅色模式下，微信输入法候选栏并排显示两个邮箱账号"></a>
   &nbsp;&nbsp;
-  <a href="docs/screenshots/dark.png"><img src="docs/screenshots/dark.png" width="34%" alt="深色键盘，第一个账号右侧紧跟全部账号按钮"></a>
+  <a href="docs/screenshots/dark.png"><img src="docs/screenshots/dark.png" width="37%" alt="深色模式下，首个邮箱账号旁显示「全部账号」按钮"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 | 全部账号 | 输入拼音 | 点选账号 |
 | :---: | :---: | :---: |
-| [![选择框里的三个测试账号](docs/screenshots/picker.png)](docs/screenshots/picker.png) | [![输入拼音 d 后，候选栏显示“的、都、大”等汉字](docs/screenshots/pinyin.png)](docs/screenshots/pinyin.png) | [![测试表单显示账号和密码均已填入，密码以圆点遮盖](docs/screenshots/filled.png)](docs/screenshots/filled.png) |
+| [![「选择账号」面板列出四个邮箱账号](docs/screenshots/picker.png)](docs/screenshots/picker.png) | [![输入拼音 nihao 后，候选栏首项变为「你好」](docs/screenshots/pinyin.png)](docs/screenshots/pinyin.png) | [![登录页已填入第二个邮箱账号，密码以圆点遮盖](docs/screenshots/filled.png)](docs/screenshots/filled.png) |
 | 上下滑动查看匹配的账号 | 候选栏自动切回中文选词 | 系统填入账号和密码 |
 
 </details>
