@@ -23,8 +23,8 @@ import java.util.Collections;
 
 final class InlineRequest {
     static final String DARK_STYLE = "io.github.internetbugs.wetype_autofill.dark";
-    static final String COMPACT_WIDTH = "io.github.internetbugs.wetype_autofill.width";
     static final String ACCOUNT_STYLE = "io.github.internetbugs.wetype_autofill.accountStyle";
+    private static final int MAX_SUGGESTION_WIDTH_PX = 8192;
 
     private InlineRequest() {}
 
@@ -114,20 +114,15 @@ final class InlineRequest {
                         .setEndIconStyle(endIcon)
                         .build())
                 .build();
-        Size button = CandidateBar.suggestionSize(display, candidates);
-        int height = button.getHeight();
         // Android can resend the original presentation after the keyboard changes theme.
-        for (Bundle presentation : new Bundle[]{style, accountStyle}) {
-            presentation.putBoolean(DARK_STYLE, dark);
-            presentation.putInt(COMPACT_WIDTH, button.getWidth());
-        }
+        style.putBoolean(DARK_STYLE, dark);
+        accountStyle.putBoolean(DARK_STYLE, dark);
         Bundle extras = new Bundle();
         extras.putBundle(ACCOUNT_STYLE, accountStyle);
 
-        // Allow full-width rows in the picker and request smaller sizes for the toolbar.
-        int width = candidates != null && candidates.getWidth() > 0
-                ? candidates.getWidth() : display.widthPixels;
-        Size maxSize = new Size(Math.max(button.getWidth(), AccountPicker.rowWidth(display, width)),
+        // WRAP_CONTENT is still capped by the renderer before the toolbar can scroll.
+        int height = CandidateBar.suggestionHeight(display, candidates);
+        Size maxSize = new Size(MAX_SUGGESTION_WIDTH_PX,
                 Math.max(height, Math.round(48 * display.density)));
         InlinePresentationSpec spec = new InlinePresentationSpec.Builder(
                 new Size(height, height), maxSize)

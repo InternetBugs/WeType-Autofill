@@ -7,7 +7,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.util.DisplayMetrics;
-import android.util.Size;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -60,23 +59,13 @@ final class CandidateBar extends HorizontalScrollView implements ViewTreeObserve
         return area instanceof ViewGroup group ? findCandidates(group) : null;
     }
 
-    static Size suggestionSize(DisplayMetrics display, RelativeLayout candidates) {
+    static int suggestionHeight(DisplayMetrics display, RelativeLayout candidates) {
         float density = display.density;
-        int height = Math.round(34.3f * density);
-        int width = display.widthPixels;
-        int inset = Math.round(60 * density);
-        if (candidates != null && candidates.getWidth() > 0) {
-            width = candidates.getWidth();
-            View logo = findPart(candidates, "v9");
-            if (logo != null && logo.getWidth() > 0 && logo.getHeight() > 0) {
-                Rect rect = new Rect(0, 0, logo.getWidth(), logo.getHeight());
-                candidates.offsetDescendantRectToMyCoords(logo, rect);
-                inset = rect.right + Math.round(10 * density);
-                height = Math.max(Math.round(30 * density), Math.min(Math.round(42 * density), rect.height()));
-            }
+        View logo = candidates == null ? null : findPart(candidates, "v9");
+        if (logo == null || logo.getHeight() <= 0) {
+            return Math.round(34.3f * density);
         }
-        int maxWidth = Math.min(Math.round(360 * density), width - 2 * inset);
-        return new Size(Math.max(height, maxWidth), height);
+        return Math.max(Math.round(30 * density), Math.min(Math.round(42 * density), logo.getHeight()));
     }
 
     static boolean isDark(RelativeLayout candidates, boolean fallback) {

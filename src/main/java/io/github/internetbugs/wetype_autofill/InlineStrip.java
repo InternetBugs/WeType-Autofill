@@ -7,9 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -18,14 +16,12 @@ import android.os.Bundle;
 import android.util.Log;
 import android.util.Size;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.autofill.AutofillManager;
 import android.view.inputmethod.InlineSuggestion;
 import android.view.inputmethod.InlineSuggestionInfo;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.inline.InlineContentView;
@@ -56,8 +52,7 @@ final class InlineStrip {
         }
         active = suggestions;
         Context context = area.getContext();
-        InlinePresentationSpec firstSpec = active.get(0).getInfo().getInlinePresentationSpec();
-        Bundle firstStyle = firstSpec.getStyle();
+        Bundle firstStyle = active.get(0).getInfo().getInlinePresentationSpec().getStyle();
         int count = active.size();
         InlineSuggestionInfo last = active.get(count - 1).getInfo();
         int accounts = accountCount(count, last, currentService(context));
@@ -76,43 +71,24 @@ final class InlineStrip {
         row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         bar.addView(row, WRAP_CONTENT, MATCH_PARENT);
 
-        int available = firstStyle.getInt(InlineRequest.COMPACT_WIDTH, firstSpec.getMaxSize().getWidth());
-        SuggestionSlot action = null;
-        if (picker != null) {
-            int height = firstSpec.getMinSize().getHeight();
-            action = new SuggestionSlot(context, firstStyle);
-            action.setPickerAction(v -> picker.show());
-            action.measure(View.MeasureSpec.UNSPECIFIED,
-                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            available -= action.getMeasuredWidth() + gap;
-        }
-
-        // With a locked vault the only suggestion is the provider's unlock action.
-        int directCount = picker == null ? Math.max(1, accounts) : 1;
-        int width = (available - (directCount - 1) * gap) / directCount;
+        // The bar scrolls as a single row, including any provider action after the accounts.
+        int directCount = picker == null ? count : 1;
         for (int i = 0; i < directCount; i++) {
             InlineSuggestion suggestion = active.get(i);
             InlinePresentationSpec spec = suggestion.getInfo().getInlinePresentationSpec();
             SuggestionSlot slot = i == 0 ? first : new SuggestionSlot(context, spec.getStyle());
-            int slotWidth = Math.max(spec.getMinSize().getWidth(),
-                    Math.min(width, spec.getMaxSize().getWidth()));
-            row.addView(slot, slotWidth, MATCH_PARENT);
+            row.addView(slot, WRAP_CONTENT, MATCH_PARENT);
             inflate(suggestion, new Size(WRAP_CONTENT, spec.getMinSize().getHeight()), slot, bar, picker);
         }
         if (picker != null) {
+            SuggestionSlot action = new SuggestionSlot(context, firstStyle);
+            action.setPickerAction(v -> picker.show());
             row.addView(action, WRAP_CONTENT, MATCH_PARENT);
             for (int i = 1; i < active.size(); i++) {
                 InlineSuggestion suggestion = active.get(i);
-                Size size = suggestion.getInfo().getInlinePresentationSpec().getMaxSize();
+                Size size = picker.rowSize(suggestion.getInfo().getInlinePresentationSpec());
                 inflate(suggestion, size, picker.addRow(), bar, picker);
             }
-        } else if (count > directCount) {
-            // Keep the provider's form-specific vault action available via horizontal scroll.
-            InlineSuggestion vaultAction = active.get(accounts);
-            SuggestionSlot slot = new SuggestionSlot(context, firstStyle);
-            row.addView(slot, WRAP_CONTENT, MATCH_PARENT);
-            int vaultHeight = last.getInlinePresentationSpec().getMinSize().getHeight();
-            inflate(vaultAction, new Size(WRAP_CONTENT, vaultHeight), slot, bar, null);
         }
     }
 
@@ -125,37 +101,20 @@ final class InlineStrip {
                 if (scroll != bar || content == null || !isAttachedTo(area)) {
                     return;
                 }
-                FrameLayout target = picker == null ? slot : picker.targetFor(slot);
-                addContent(slot, target, content);
+                ViewGroup.LayoutParams params = content.getLayoutParams();
+                content.setLayoutParams(new FrameLayout.LayoutParams(params.width, params.height, Gravity.CENTER));
+                FrameLayout target = slot;
                 if (picker != null) {
+                    target = picker.prepareTarget(slot, content);
                     // Android handles the fill. Its click notification only closes our sheet.
                     content.setOnClickListener(v -> picker.dismiss());
                 }
+                target.addView(content);
                 target.setVisibility(View.VISIBLE);
                 bar.attach();
             });
         } catch (IllegalStateException | IllegalArgumentException error) {
             Log.w("WeTypeInline", "A suggestion could not be displayed");
-        }
-    }
-
-    private static void addContent(FrameLayout slot, FrameLayout target, InlineContentView content) {
-        ViewGroup.LayoutParams params = content.getLayoutParams();
-        ViewGroup.LayoutParams layout = slot.getLayoutParams();
-        if (slot instanceof SuggestionSlot shortcut && layout.width > 0 && params.width > layout.width) {
-            AccountScroll scroller = new AccountScroll(content.getContext());
-            // The remote surface reports no intrinsic width inside a horizontal scroller.
-            content.setMinimumWidth(params.width);
-            scroller.addView(content, params.width, params.height);
-            shortcut.showOverflow(scroller);
-            target.addView(scroller, new FrameLayout.LayoutParams(
-                    WRAP_CONTENT, params.height, Gravity.CENTER));
-        } else {
-            if (layout.width > 0) {
-                layout.width = Math.max(params.width, params.height);
-            }
-            target.addView(content, new FrameLayout.LayoutParams(
-                    params.width, params.height, Gravity.CENTER));
         }
     }
 
@@ -180,23 +139,13 @@ final class InlineStrip {
     // Each InlineContentView uses a separate surface which can draw past a scrolled edge.
     static void clipTo(ViewGroup viewport, ViewGroup slot, Rect clip, Rect previous) {
         View content = slot.getChildAt(0);
-        if (content instanceof AccountScroll scroller) {
-            scroller.computeScroll();
-            content = scroller.getChildAt(0);
-        }
         if (!(content instanceof InlineContentView)) {
             return;
         }
         viewport.getDrawingRect(clip);
         viewport.offsetRectIntoDescendantCoords(content, clip);
-        int left = 0;
-        int right = content.getWidth();
-        if (content.getParent() instanceof AccountScroll scroller) {
-            left = scroller.getScrollX();
-            right = left + scroller.getWidth();
-        }
         // An empty crop can expose the whole surface on Android 15.
-        if (!clip.intersect(left, 0, right, content.getHeight())) {
+        if (!clip.intersect(0, 0, content.getWidth(), content.getHeight())) {
             slot.setVisibility(View.INVISIBLE);
             return;
         }
@@ -206,28 +155,9 @@ final class InlineStrip {
         slot.setVisibility(View.VISIBLE);
     }
 
-    // Keep the account prefix visible and let the user scroll to the rest.
-    private static final class AccountScroll extends HorizontalScrollView {
-        AccountScroll(Context context) {
-            super(context);
-            setHorizontalScrollBarEnabled(false);
-            setOverScrollMode(OVER_SCROLL_NEVER);
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() instanceof SuggestionSlot) {
-                // Let the username scroll independently of the outer toolbar.
-                getParent().requestDisallowInterceptTouchEvent(true);
-            }
-            return super.onInterceptTouchEvent(event);
-        }
-    }
-
     static final class SuggestionSlot extends FrameLayout {
         private final GradientDrawable pill = new GradientDrawable();
         private final boolean darkStyle;
-        private Paint ellipsis;
         private int fill;
 
         SuggestionSlot(Context context, Bundle style) {
@@ -236,34 +166,6 @@ final class InlineStrip {
             darkStyle = style.getBoolean(InlineRequest.DARK_STYLE, InlineRequest.isDark(config));
             matchToolbar(null);
             setBackground(pill);
-        }
-
-        private void showOverflow(AccountScroll scroller) {
-            float density = getResources().getDisplayMetrics().density;
-            int inset = Math.round(11 * density);
-            setPadding(inset, 0, inset, 0);
-            ellipsis = new Paint(Paint.ANTI_ALIAS_FLAG);
-            ellipsis.setTextAlign(Paint.Align.CENTER);
-            ellipsis.setTextSize(10 * density);
-            ellipsis.setColor(foregroundColor());
-            ellipsis.setAlpha(150);
-            scroller.setOnScrollChangeListener((view, x, y, oldX, oldY) -> invalidate());
-        }
-
-        @Override
-        protected void dispatchDraw(Canvas canvas) {
-            super.dispatchDraw(canvas);
-            if (ellipsis == null || getChildCount() == 0) {
-                return;
-            }
-            View content = getChildAt(0);
-            float baseline = (getHeight() - ellipsis.ascent() - ellipsis.descent()) / 2f;
-            if (content.canScrollHorizontally(-1)) {
-                canvas.drawText("…", getPaddingLeft() * 0.6f, baseline, ellipsis);
-            }
-            if (content.canScrollHorizontally(1)) {
-                canvas.drawText("…", getWidth() - getPaddingRight() * 0.6f, baseline, ellipsis);
-            }
         }
 
         void setPickerAction(OnClickListener click) {

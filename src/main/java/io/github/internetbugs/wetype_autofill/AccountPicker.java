@@ -16,15 +16,17 @@ import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
-import android.util.DisplayMetrics;
+import android.util.Size;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.inline.InlinePresentationSpec;
 
 /** An integrated keyboard panel inside the IME window, so the login field keeps focus. */
 final class AccountPicker extends FrameLayout {
@@ -39,12 +41,18 @@ final class AccountPicker extends FrameLayout {
     private final LinearLayout rows;
     private final LinearLayout toolbarRow;
     private final FrameLayout shortcut;
-    private final FrameLayout firstRow;
+    private final HorizontalScrollView firstRow;
     private final boolean dark;
 
-    static int rowWidth(DisplayMetrics display, int width) {
-        return Math.min(Math.round(MAX_WIDTH_DP * display.density),
-                width - 2 * Math.round(INSET_DP * display.density));
+    private int rowWidth() {
+        int width = area.getWidth() > 0 ? area.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        return Math.min(dp(MAX_WIDTH_DP), width - 2 * dp(INSET_DP));
+    }
+
+    Size rowSize(InlinePresentationSpec spec) {
+        int width = Math.max(spec.getMinSize().getWidth(),
+                Math.min(rowWidth(), spec.getMaxSize().getWidth()));
+        return new Size(width, spec.getMaxSize().getHeight());
     }
 
     AccountPicker(FrameLayout area, Bundle style, LinearLayout toolbarRow, FrameLayout shortcut) {
@@ -103,7 +111,11 @@ final class AccountPicker extends FrameLayout {
         rows.setDividerDrawable(gap);
         rows.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
 
-        firstRow = addRow();
+        // The first suggestion is shared with the toolbar and can be wider than the panel.
+        firstRow = new HorizontalScrollView(context);
+        firstRow.setHorizontalScrollBarEnabled(false);
+        firstRow.setOverScrollMode(OVER_SCROLL_NEVER);
+        addRow(firstRow);
         firstRow.setVisibility(GONE);
 
         scroll = new ScrollView(context);
@@ -192,15 +204,30 @@ final class AccountPicker extends FrameLayout {
 
     FrameLayout addRow() {
         FrameLayout slot = new FrameLayout(getContext());
+        addRow(slot);
+        return slot;
+    }
+
+    private void addRow(FrameLayout slot) {
         slot.setMinimumHeight(dp(ROW_HEIGHT_DP));
         slot.setBackground(rowCardBackground());
         slot.setClipToOutline(true);
         rows.addView(slot, MATCH_PARENT, WRAP_CONTENT);
-        return slot;
     }
 
-    FrameLayout targetFor(FrameLayout slot) {
-        return slot == shortcut && getParent() == area ? firstRow : slot;
+    FrameLayout prepareTarget(FrameLayout slot, View content) {
+        if (slot != shortcut) {
+            return slot;
+        }
+        // Preserve the toolbar's scroll position while the panel borrows its first suggestion.
+        LayoutParams params = (LayoutParams) content.getLayoutParams();
+        shortcut.getLayoutParams().width = params.width;
+        content.setMinimumWidth(params.width);
+        if (params.width > rowWidth()) {
+            // Centering a wider child would put its prefix before the start of the scroll range.
+            params.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+        }
+        return getParent() == area ? firstRow : shortcut;
     }
 
     // A suggestion can only be inflated once. Move the original system view so both
@@ -232,6 +259,7 @@ final class AccountPicker extends FrameLayout {
             panel.setPadding(side, dp(4), side, bottom);
             toolbarRow.setVisibility(INVISIBLE);
             scroll.scrollTo(0, 0);
+            firstRow.scrollTo(0, 0);
             moveFirst(shortcut, firstRow);
             // inputArea wraps the keyboard. The panel must never increase its height.
             area.addView(this, MATCH_PARENT, area.getHeight());
@@ -248,6 +276,7 @@ final class AccountPicker extends FrameLayout {
 
     void clipRows(Rect clip, Rect previous) {
         scroll.computeScroll();
+        firstRow.computeScroll();
         for (int i = 0; i < rows.getChildCount(); i++) {
             InlineStrip.clipTo(scroll, (FrameLayout) rows.getChildAt(i), clip, previous);
         }
