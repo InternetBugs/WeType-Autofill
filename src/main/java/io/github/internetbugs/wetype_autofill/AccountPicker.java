@@ -58,7 +58,6 @@ final class AccountPicker extends FrameLayout {
 
         int inkPrimary = dark ? 0xfff2f2f5 : 0xff191b1f;
         int inkSecondary = dark ? 0xffd0d0d6 : 0xff4c505a;
-        int accent = dark ? 0xff23c891 : 0xff12a171;
 
         setBackground(panelBackground());
         setClickable(true);
@@ -88,12 +87,6 @@ final class AccountPicker extends FrameLayout {
         title.setPadding(dp(4), 0, dp(8), 0);
         title.setAccessibilityHeading(true);
         header.addView(title, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-
-        LinearLayout managerPill = createManagerPill(context, inkPrimary, accent);
-        LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(
-                WRAP_CONTENT, dp(CONTROL_HEIGHT_DP));
-        pillParams.setMarginEnd(dp(8));
-        header.addView(managerPill, pillParams);
 
         FrameLayout closeButton = createCloseButton(context, inkSecondary);
         header.addView(closeButton, new LinearLayout.LayoutParams(
@@ -160,56 +153,6 @@ final class AccountPicker extends FrameLayout {
         mask.setColor(Color.WHITE);
         mask.setCornerRadius(radius);
         return new RippleDrawable(ColorStateList.valueOf(dark ? 0x22ffffff : 0x16000000), layers, mask);
-    }
-
-    private LinearLayout createManagerPill(Context context, int textColor, int iconColor) {
-        LinearLayout pill = new LinearLayout(context);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(10), 0, dp(12), 0);
-        pill.setBackground(controlPillBackground(dpf(CONTROL_HEIGHT_DP / 2f)));
-        pill.setClipToOutline(true);
-        pill.setContentDescription("打开密码管理器");
-        pill.setOnClickListener(v -> {
-            if (InlineStrip.openManager(context)) {
-                dismiss();
-            }
-        });
-
-        View keyIcon = new View(context) {
-            private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-            @Override
-            protected void onDraw(Canvas canvas) {
-                float unit = Math.min(getWidth(), getHeight()) / 22f;
-                stroke.setStyle(Paint.Style.STROKE);
-                stroke.setColor(iconColor);
-                stroke.setStrokeWidth(Math.max(dpf(1.5f), 2.1f * unit));
-                stroke.setStrokeCap(Paint.Cap.ROUND);
-                stroke.setStrokeJoin(Paint.Join.ROUND);
-                canvas.save();
-                canvas.translate(getWidth() / 2f - 0.3f * unit, getHeight() / 2f);
-                canvas.rotate(-35f);
-                canvas.drawCircle(-4.4f * unit, 0, 3.5f * unit, stroke);
-                canvas.drawLine(-0.9f * unit, 0, 8.6f * unit, 0, stroke);
-                canvas.drawLine(5.1f * unit, 0, 5.1f * unit, 2.7f * unit, stroke);
-                canvas.drawLine(8.5f * unit, 0, 8.5f * unit, 3.5f * unit, stroke);
-                canvas.restore();
-            }
-        };
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(16), dp(16));
-        iconParams.setMarginEnd(dp(5));
-        pill.addView(keyIcon, iconParams);
-
-        TextView label = new TextView(context);
-        label.setText("密码管理器");
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        label.setTextColor(textColor);
-        label.setSingleLine();
-        label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        pill.addView(label, WRAP_CONTENT, WRAP_CONTENT);
-        return pill;
     }
 
     private FrameLayout createCloseButton(Context context, int iconColor) {

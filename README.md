@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" width="34%" alt="浅色键盘，两个账号与密码管理器快捷键并排显示"></a>
+  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" width="34%" alt="浅色键盘，两个账号并排显示"></a>
   &nbsp;&nbsp;
   <a href="docs/screenshots/dark.png"><img src="docs/screenshots/dark.png" width="34%" alt="深色键盘，第一个账号右侧紧跟全部账号按钮"></a>
 </p>
@@ -24,7 +24,7 @@
 
 | 全部账号 | 输入拼音 | 点选账号 |
 | :---: | :---: | :---: |
-| [![选择框里有三个测试账号和密码管理器按钮](docs/screenshots/picker.png)](docs/screenshots/picker.png) | [![输入拼音 d 后，候选栏显示“的、都、大”等汉字](docs/screenshots/pinyin.png)](docs/screenshots/pinyin.png) | [![测试表单显示账号和密码均已填入，密码以圆点遮盖](docs/screenshots/filled.png)](docs/screenshots/filled.png) |
+| [![选择框里的三个测试账号](docs/screenshots/picker.png)](docs/screenshots/picker.png) | [![输入拼音 d 后，候选栏显示“的、都、大”等汉字](docs/screenshots/pinyin.png)](docs/screenshots/pinyin.png) | [![测试表单显示账号和密码均已填入，密码以圆点遮盖](docs/screenshots/filled.png)](docs/screenshots/filled.png) |
 | 上下滑动查看匹配的账号 | 候选栏自动切回中文选词 | 系统填入账号和密码 |
 
 </details>
@@ -43,7 +43,9 @@
 
 当密码管理器把域名和账号分开提供时，候选栏和「全部账号」列表只显示账号。用户名为空时会保留条目名称。
 
-只有 **1 或 2 个账号**时，每个账号都可以直接点，右侧的钥匙能打开密码管理器。**3 个及以上**时，第一个账号旁会出现「全部账号」。点开后可以上下滑动查看密码管理器返回的所有账号，也可以从这里打开密码管理器。
+只有 **1 或 2 个账号**时，每个账号都可以直接点。**3 个及以上**时，点第一个账号旁的「全部账号」就能上下滑动查看列表。
+
+如果 Bitwarden 提供了「我的密码库」，可以在候选栏向左滑动找到它，或在「全部账号」列表末尾点开它。密码库上锁时，点 Bitwarden 提供的解锁提示即可。
 
 ## 兼容性
 

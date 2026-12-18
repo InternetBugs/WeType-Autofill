@@ -3,10 +3,8 @@ package io.github.internetbugs.wetype_autofill;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
-import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -30,7 +28,6 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.widget.inline.InlineContentView;
 import android.widget.inline.InlinePresentationSpec;
 
@@ -79,22 +76,20 @@ final class InlineStrip {
         row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         bar.addView(row, WRAP_CONTENT, MATCH_PARENT);
 
-        int height = firstSpec.getMinSize().getHeight();
         int available = firstStyle.getInt(InlineRequest.COMPACT_WIDTH, firstSpec.getMaxSize().getWidth());
-        SuggestionSlot action = new SuggestionSlot(context, firstStyle);
-        int actionWidth = height;
+        SuggestionSlot action = null;
         if (picker != null) {
+            int height = firstSpec.getMinSize().getHeight();
+            action = new SuggestionSlot(context, firstStyle);
             action.setPickerAction(v -> picker.show());
             action.measure(View.MeasureSpec.UNSPECIFIED,
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            actionWidth = action.getMeasuredWidth();
-        } else {
-            action.setKeyAction(height);
+            available -= action.getMeasuredWidth() + gap;
         }
 
         // With a locked vault the only suggestion is the provider's unlock action.
         int directCount = picker == null ? Math.max(1, accounts) : 1;
-        int width = (available - actionWidth - directCount * gap) / directCount;
+        int width = (available - (directCount - 1) * gap) / directCount;
         for (int i = 0; i < directCount; i++) {
             InlineSuggestion suggestion = active.get(i);
             InlinePresentationSpec spec = suggestion.getInfo().getInlinePresentationSpec();
@@ -104,8 +99,8 @@ final class InlineStrip {
             row.addView(slot, slotWidth, MATCH_PARENT);
             inflate(suggestion, new Size(WRAP_CONTENT, spec.getMinSize().getHeight()), slot, bar, picker);
         }
-        row.addView(action, actionWidth, MATCH_PARENT);
         if (picker != null) {
+            row.addView(action, WRAP_CONTENT, MATCH_PARENT);
             for (int i = 1; i < active.size(); i++) {
                 InlineSuggestion suggestion = active.get(i);
                 Size size = suggestion.getInfo().getInlinePresentationSpec().getMaxSize();
@@ -180,27 +175,6 @@ final class InlineStrip {
         } catch (SecurityException unavailable) {
             return null;
         }
-    }
-
-    static boolean openManager(Context context) {
-        try {
-            ComponentName service = currentService(context);
-            if (service != null) {
-                String provider = service.getPackageName();
-                Intent launch = context.getPackageManager().getLaunchIntentForPackage(provider);
-                if (launch == null) {
-                    // Android can filter package queries while still allowing a direct launch.
-                    launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                            .setPackage(provider);
-                }
-                context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return true;
-            }
-        } catch (ActivityNotFoundException | SecurityException unavailable) {
-            // Some system providers have no launcher activity.
-        }
-        Toast.makeText(context, "无法打开当前自动填充服务的应用", Toast.LENGTH_SHORT).show();
-        return false;
     }
 
     // Each InlineContentView uses a separate surface which can draw past a scrolled edge.
@@ -311,33 +285,6 @@ final class InlineStrip {
 
         private int foregroundColor() {
             return darkStyle ? 0xfff2f2f7 : 0xff252529;
-        }
-
-        void setKeyAction(int height) {
-            // Match WeType's round toolbar buttons.
-            View key = new View(getContext()) {
-                private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float unit = getHeight() / 34f;
-                    stroke.setStyle(Paint.Style.STROKE);
-                    stroke.setColor(foregroundColor());
-                    stroke.setStrokeWidth(2 * unit);
-                    stroke.setStrokeCap(Paint.Cap.ROUND);
-                    canvas.translate(getWidth() / 2f, getHeight() / 2f);
-                    canvas.rotate(-35);
-                    canvas.drawCircle(-5 * unit, 0, 4 * unit, stroke);
-                    canvas.drawLine(-unit, 0, 10 * unit, 0, stroke);
-                    canvas.drawLine(6 * unit, 0, 6 * unit, 3 * unit, stroke);
-                    canvas.drawLine(10 * unit, 0, 10 * unit, 4 * unit, stroke);
-                }
-            };
-            addView(key, height, MATCH_PARENT);
-            setContentDescription("打开密码管理器");
-            setTooltipText("打开密码管理器");
-            setForeground(new RippleDrawable(ColorStateList.valueOf(0x30888888), null, null));
-            setOnClickListener(v -> openManager(getContext()));
         }
 
         void matchToolbar(GradientDrawable button) {
