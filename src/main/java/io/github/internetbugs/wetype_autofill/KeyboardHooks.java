@@ -2,6 +2,7 @@ package io.github.internetbugs.wetype_autofill;
 
 import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InlineSuggestion;
@@ -11,114 +12,116 @@ import android.widget.FrameLayout;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import io.github.libxposed.api.XposedInterface.ExceptionMode;
+import io.github.libxposed.api.XposedInterface.Hooker;
 
 final class KeyboardHooks {
-    private static final String SESSION = "io.github.internetbugs.wetype_autofill.session";
+    private static final Map<InputMethodService, Session> SESSIONS = new WeakHashMap<>();
 
     private KeyboardHooks() {}
 
-    static void install() throws NoSuchMethodException {
+    static void install(WeTypeModule module) throws NoSuchMethodException {
         // WeType can replace its class loader with Tinker after package load.
         // Bind to the service Android actually creates, once per keyboard process.
-        XposedBridge.hookMethod(InputMethodService.class.getMethod("onCreate"), new XC_MethodHook() {
-            private boolean registered;
-
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                InputMethodService service = (InputMethodService) param.thisObject;
-                if (registered || !WeTypeModule.SERVICE.equals(service.getClass().getName())) {
-                    return;
-                }
-                registered = true;
-                try {
-                    registerCallbacks(service.getClass());
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    XposedBridge.log(WeTypeModule.TAG + "Keyboard hook installation failed ("
-                            + error.getClass().getSimpleName() + ")");
-                }
-            }
-        });
+        final boolean[] registered = {false};
+        module.hook(InputMethodService.class.getMethod("onCreate"))
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    InputMethodService service = (InputMethodService) chain.getThisObject();
+                    if (!registered[0] && WeTypeModule.SERVICE.equals(service.getClass().getName())) {
+                        registered[0] = true;
+                        try {
+                            registerCallbacks(module, service.getClass());
+                        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                            module.log(Log.INFO, WeTypeModule.TAG, "Keyboard hook installation failed ("
+                                    + error.getClass().getSimpleName() + ")");
+                        }
+                    }
+                    return chain.proceed();
+                });
     }
 
-    private static void registerCallbacks(Class<? extends InputMethodService> ime)
+    private static void registerCallbacks(WeTypeModule module, Class<? extends InputMethodService> ime)
             throws NoSuchMethodException {
         Method request = ime.getMethod("onCreateInlineSuggestionsRequest", Bundle.class);
         Method response = ime.getMethod("onInlineSuggestionsResponse", InlineSuggestionsResponse.class);
         if (request.getDeclaringClass() != InputMethodService.class ||
                 response.getDeclaringClass() != InputMethodService.class) {
-            XposedBridge.log(WeTypeModule.TAG + "WeType supplies its own inline callbacks");
+            module.log(Log.INFO, WeTypeModule.TAG, "WeType supplies its own inline callbacks");
             return;
         }
 
-        XC_MethodHook reset = new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                if (ime.isInstance(param.thisObject)) {
-                    Session previous = (Session) XposedHelpers.removeAdditionalInstanceField(
-                            param.thisObject, SESSION);
-                    if (previous != null && previous.strip != null) {
-                        previous.strip.clear();
-                    }
+        Hooker reset = chain -> {
+            Object target = chain.getThisObject();
+            if (ime.isInstance(target)) {
+                Session previous = SESSIONS.remove(target);
+                if (previous != null && previous.strip != null) {
+                    previous.strip.clear();
                 }
             }
+            return chain.proceed();
         };
-        XposedBridge.hookMethod(ime.getMethod("onStartInput", EditorInfo.class, boolean.class), reset);
-        XposedBridge.hookMethod(ime.getMethod("onFinishInputView", boolean.class), reset);
-        XposedBridge.hookMethod(ime.getMethod("onFinishInput"), reset);
-        XposedBridge.hookMethod(ime.getMethod("onDestroy"), reset);
-        XposedBridge.hookMethod(ime.getMethod("onStartInputView", EditorInfo.class, boolean.class),
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
-                        if (!param.hasThrowable() && ime.isInstance(param.thisObject)) {
-                            InputMethodService service = (InputMethodService) param.thisObject;
-                            session(service).attach(service);
-                        }
+        module.hook(ime.getMethod("onStartInput", EditorInfo.class, boolean.class))
+                .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(reset);
+        module.hook(ime.getMethod("onFinishInputView", boolean.class))
+                .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(reset);
+        module.hook(ime.getMethod("onFinishInput"))
+                .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(reset);
+        module.hook(ime.getMethod("onDestroy"))
+                .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(reset);
+        module.hook(ime.getMethod("onStartInputView", EditorInfo.class, boolean.class))
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    Object result = chain.proceed();
+                    Object target = chain.getThisObject();
+                    if (ime.isInstance(target)) {
+                        InputMethodService service = (InputMethodService) target;
+                        session(service).attach(service);
                     }
+                    return result;
                 });
 
-        XposedBridge.hookMethod(response, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                if (param.hasThrowable() || !ime.isInstance(param.thisObject)
-                        || Boolean.TRUE.equals(param.getResult())) {
-                    return;
-                }
-                InputMethodService service = (InputMethodService) param.thisObject;
-                InlineSuggestionsResponse result = (InlineSuggestionsResponse) param.args[0];
-                if (service.getCurrentInputStarted()) {
-                    session(service).update(result.getInlineSuggestions());
-                    param.setResult(true);
-                }
-            }
-        });
+        module.hook(response)
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    Object result = chain.proceed();
+                    Object target = chain.getThisObject();
+                    if (!ime.isInstance(target) || Boolean.TRUE.equals(result)) {
+                        return result;
+                    }
+                    InputMethodService service = (InputMethodService) target;
+                    InlineSuggestionsResponse suggestions = (InlineSuggestionsResponse) chain.getArg(0);
+                    if (service.getCurrentInputStarted()) {
+                        session(service).update(suggestions.getInlineSuggestions());
+                        return true;
+                    }
+                    return result;
+                });
 
         // Register last so a partial installation cannot request an unusable response.
-        XposedBridge.hookMethod(request, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                if (param.hasThrowable() || param.getResult() != null || !ime.isInstance(param.thisObject)) {
-                    return;
-                }
-                InputMethodService service = (InputMethodService) param.thisObject;
-                InlineSuggestionsRequest spec = InlineRequest.create(service, (Bundle) param.args[0]);
-                if (spec != null) {
-                    param.setResult(spec);
-                }
-            }
-        });
-        XposedBridge.log(WeTypeModule.TAG + "WeType keyboard hooks installed");
+        module.hook(request)
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    Object result = chain.proceed();
+                    Object target = chain.getThisObject();
+                    if (result != null || !ime.isInstance(target)) {
+                        return result;
+                    }
+                    InputMethodService service = (InputMethodService) target;
+                    InlineSuggestionsRequest spec = InlineRequest.create(service, (Bundle) chain.getArg(0));
+                    return spec != null ? spec : result;
+                });
+        module.log(Log.INFO, WeTypeModule.TAG, "WeType keyboard hooks installed");
     }
 
     private static Session session(InputMethodService service) {
-        Session current = (Session) XposedHelpers.getAdditionalInstanceField(service, SESSION);
+        Session current = SESSIONS.get(service);
         if (current == null) {
             current = new Session();
-            XposedHelpers.setAdditionalInstanceField(service, SESSION, current);
+            SESSIONS.put(service, current);
         }
         return current;
     }

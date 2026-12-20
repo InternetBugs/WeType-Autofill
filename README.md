@@ -31,13 +31,13 @@
 
 ## 安装与启用
 
-需要 **Android 11 或更高版本**、**LSPosed**，以及支持 [Android 内联自动填充](https://developer.android.com/identity/autofill/ime-autofill?hl=zh-cn) 的密码管理器。
+需要 **Android 11 或更高版本**、**LSPosed 2.0.1 或更高版本**，以及支持 [Android 内联自动填充](https://developer.android.com/identity/autofill/ime-autofill?hl=zh-cn) 的密码管理器。
 
 > [!NOTE]
 > 如果装过旧版 `dev.wetypeinline`，请先在 LSPosed 中停用。新包 `io.github.internetbugs.wetype_autofill` 会作为独立应用安装，需要重新启用并勾选作用域。
 
 1. 从 [Releases](https://github.com/InternetBugs/WeType-Autofill/releases/latest) 下载安装 APK（或自行[从源码构建](#从源码构建)），在 LSPosed 中启用 **微信输入法自动填充**。
-2. 勾选 **系统框架**（`android`）和 **微信输入法**（`com.tencent.wetype`）两个作用域，重启设备。
+2. 勾选 **系统框架** 和 **微信输入法**（`com.tencent.wetype`）两个作用域，重启设备。
 3. 在系统设置中搜索「自动填充」，选好密码管理器，并将微信输入法设为当前键盘。
 4. 打开已保存账号的应用并点击登录框，在候选栏点选账号即可填充。
 
@@ -91,7 +91,7 @@
 
 ## 从源码构建
 
-准备 JDK 17 和 Android SDK Platform 35，在仓库根目录运行 Gradle Wrapper：
+准备 JDK 17 和 Android SDK Platform 36，在仓库根目录运行 Gradle Wrapper：
 
 ```powershell
 # Windows PowerShell

@@ -15,13 +15,14 @@ import android.os.UserHandle;
 import android.os.UserManager;
 import android.provider.Settings;
 import android.service.autofill.AutofillService;
+import android.util.Log;
 import android.util.SparseArray;
 
 import java.lang.reflect.Method;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import io.github.libxposed.api.XposedInterface.ExceptionMode;
+import io.github.libxposed.api.XposedInterface.Hooker;
+import io.github.libxposed.api.XposedInterface.Invoker;
 
 /** Keep the selected autofill service bound while WeType is the user's default IME. */
 final class AutofillKeepAlive extends ContentObserver implements ServiceConnection {
@@ -29,13 +30,14 @@ final class AutofillKeepAlive extends ContentObserver implements ServiceConnecti
     // Updates, IME changes and connection callbacks share Android's background handler.
     private static final SparseArray<AutofillKeepAlive> USERS = new SparseArray<>();
 
+    private final WeTypeModule module;
     private final Context context;
     private final Handler worker;
     private final int userId;
     private final ComponentName provider;
     private boolean bound;
 
-    static void install(ClassLoader loader) {
+    static void install(WeTypeModule module, ClassLoader loader) {
         try {
             Class<?> manager = Class.forName("com.android.server.autofill.AutofillManagerService", false, loader);
             Class<?> service = Class.forName("com.android.server.autofill.AutofillManagerServiceImpl", false, loader);
@@ -43,31 +45,44 @@ final class AutofillKeepAlive extends ContentObserver implements ServiceConnecti
             Method removed = manager.getDeclaredMethod("onServiceRemoved", service, int.class);
             Class<?> background = Class.forName("com.android.internal.os.BackgroundThread", false, loader);
             Handler worker = (Handler) background.getMethod("getHandler").invoke(null);
-            XC_MethodHook lifecycle = new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.hasThrowable()) {
-                        return;
-                    }
-                    Object perUser = param.args[0];
-                    int userId = (int) param.args[1];
-                    Context system = (Context) XposedHelpers.callMethod(param.thisObject, "getContext");
-                    boolean active = enabled.equals(param.method)
-                            && (boolean) XposedHelpers.callMethod(perUser, "isEnabledLocked");
-                    ServiceInfo info = active
-                            ? (ServiceInfo) XposedHelpers.callMethod(perUser, "getServiceInfo") : null;
-                    // The framework owns the autofill lock here. Bind outside it, in callback order.
-                    worker.post(() -> update(system, worker, userId, info));
-                }
+            Invoker<?, Method> getContext = module.getInvoker(findMethod(manager, "getContext"));
+            Invoker<?, Method> isEnabledLocked = module.getInvoker(findMethod(service, "isEnabledLocked"));
+            Invoker<?, Method> getServiceInfo = module.getInvoker(findMethod(service, "getServiceInfo"));
+            Invoker<?, Method> createContextAsUser = module.getInvoker(
+                    findMethod(Context.class, "createContextAsUser", UserHandle.class, int.class));
+            Hooker lifecycle = chain -> {
+                Object result = chain.proceed();
+                Object perUser = chain.getArg(0);
+                int userId = (int) chain.getArg(1);
+                Context system = (Context) getContext.invoke(chain.getThisObject());
+                boolean active = enabled.equals(chain.getExecutable())
+                        && (boolean) isEnabledLocked.invoke(perUser);
+                ServiceInfo info = active
+                        ? (ServiceInfo) getServiceInfo.invoke(perUser) : null;
+                // The framework owns the autofill lock here. Bind outside it, in callback order.
+                worker.post(() -> update(module, worker, system, userId, info, createContextAsUser));
+                return result;
             };
-            XposedBridge.hookMethod(removed, lifecycle);
-            XposedBridge.hookMethod(enabled, lifecycle);
+            module.hook(removed).setExceptionMode(ExceptionMode.PROTECTIVE).intercept(lifecycle);
+            module.hook(enabled).setExceptionMode(ExceptionMode.PROTECTIVE).intercept(lifecycle);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            logFailure(error);
+            logFailure(module, error);
         }
     }
 
-    private static void update(Context system, Handler worker, int userId, ServiceInfo info) {
+    private static Method findMethod(Class<?> type, String name, Class<?>... parameters)
+            throws NoSuchMethodException {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            try {
+                return current.getDeclaredMethod(name, parameters);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        throw new NoSuchMethodException(type.getName() + "#" + name);
+    }
+
+    private static void update(WeTypeModule module, Handler worker, Context system, int userId,
+            ServiceInfo info, Invoker<?, Method> createContextAsUser) {
         try {
             AutofillKeepAlive previous = USERS.get(userId);
             ComponentName component = info == null ? null : new ComponentName(info.packageName, info.name);
@@ -82,20 +97,22 @@ final class AutofillKeepAlive extends ContentObserver implements ServiceConnecti
             }
             if (info != null) {
                 UserHandle user = UserHandle.getUserHandleForUid(info.applicationInfo.uid);
-                Context context = (Context) XposedHelpers.callMethod(system, "createContextAsUser", user, 0);
-                AutofillKeepAlive current = new AutofillKeepAlive(context, worker, userId, component);
+                Context context = (Context) createContextAsUser.invoke(system, user, 0);
+                AutofillKeepAlive current = new AutofillKeepAlive(module, context, worker, userId, component);
                 context.getContentResolver().registerContentObserver(
                         Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, current);
                 USERS.put(userId, current);
                 current.refresh();
             }
-        } catch (RuntimeException | LinkageError | XposedHelpers.InvocationTargetError error) {
-            logFailure(error);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            logFailure(module, error);
         }
     }
 
-    private AutofillKeepAlive(Context context, Handler worker, int userId, ComponentName provider) {
+    private AutofillKeepAlive(WeTypeModule module, Context context, Handler worker, int userId,
+            ComponentName provider) {
         super(worker);
+        this.module = module;
         this.context = context;
         this.worker = worker;
         this.userId = userId;
@@ -139,7 +156,7 @@ final class AutofillKeepAlive extends ContentObserver implements ServiceConnecti
             }
         } catch (PackageManager.NameNotFoundException | RuntimeException | LinkageError error) {
             unbind();
-            logFailure(error);
+            logFailure(module, error);
         }
     }
 
@@ -149,7 +166,7 @@ final class AutofillKeepAlive extends ContentObserver implements ServiceConnecti
             try {
                 context.unbindService(this);
             } catch (RuntimeException error) {
-                logFailure(error);
+                logFailure(module, error);
             }
         }
     }
@@ -175,8 +192,8 @@ final class AutofillKeepAlive extends ContentObserver implements ServiceConnecti
         unbind();
     }
 
-    private static void logFailure(Throwable error) {
-        XposedBridge.log(WeTypeModule.TAG + "Autofill keep-alive unavailable ("
+    private static void logFailure(WeTypeModule module, Throwable error) {
+        module.log(Log.INFO, WeTypeModule.TAG, "Autofill keep-alive unavailable ("
                 + error.getClass().getSimpleName() + ")");
     }
 }
